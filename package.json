@@ -1,0 +1,43 @@
+{
+  "name": "giayphep-web",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "predev": "node scripts/predev.mjs",
+    "dev": "next dev --hostname 127.0.0.1 --port 3100",
+    "build": "next build",
+    "start": "next start --port 3100",
+    "check": "tsc --noEmit",
+    "db:migrate": "node scripts/migrate.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "test:roles": "node tests/roles.mjs",
+    "db:local:migrate": "node scripts/migrate-local.mjs",
+    "db:local:seed": "node scripts/seed.mjs",
+    "db:local:setup": "pwsh -NoProfile -File ./tools/local.ps1 setup",
+    "test:config": "node --test tests/config.test.mjs tests/routes.test.mjs"
+  },
+  "dependencies": {
+    "@next/env": "16.5.3",
+    "bcryptjs": "3.0.3",
+    "exceljs": "^4.4.0",
+    "jose": "6.3.1",
+    "next": "16.5.3",
+    "nodemailer": "^11.4.1",
+    "pdfmake": "^0.2.23",
+    "pg": "8.23.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "yauzl": "^3.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "@types/pg": "8.23.1",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "playwright-core": "1.66.1",
+    "typescript": "5.9.3"
+  }
+}

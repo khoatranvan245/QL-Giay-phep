@@ -1,0 +1,16 @@
+data/
+recovered/
+reference/
+backups/
+storage/
+.env*
+*.log
+*.pem
+*.key
+*.dump
+*.backup
+*.tsbuildinfo
+docs/
+tools/
+tests/
+*.cmd

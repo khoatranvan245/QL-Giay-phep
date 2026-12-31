@@ -1,0 +1,5 @@
+{
+  "terminal.integrated.env.windows": {
+    "PATH": "${env:LOCALAPPDATA}\\nvm\\v24.18.0;${env:PATH}"
+  }
+}

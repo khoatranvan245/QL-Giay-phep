@@ -1,0 +1,871 @@
+[
+  {
+    "method": "GET",
+    "path": "/api/alerts/settings",
+    "controller": "AlertsController",
+    "handler": "settings",
+    "file": "alerts/alerts.controller.ts",
+    "permission": "alert.read",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": []
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/alerts/settings",
+    "controller": "AlertsController",
+    "handler": "setSettings",
+    "file": "alerts/alerts.controller.ts",
+    "permission": "system.config",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Body()",
+      "CurrentUser()"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/alerts/refresh",
+    "controller": "AlertsController",
+    "handler": "refresh",
+    "file": "alerts/alerts.controller.ts",
+    "permission": "alert.handle",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": []
+  },
+  {
+    "method": "GET",
+    "path": "/api/alerts",
+    "controller": "AlertsController",
+    "handler": "list",
+    "file": "alerts/alerts.controller.ts",
+    "permission": "alert.read",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Query('bucket')",
+      "Query('officeId')",
+      "Query('handling')",
+      "Query('page')",
+      "Query('pageSize')"
+    ]
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/alerts/:id",
+    "controller": "AlertsController",
+    "handler": "handle",
+    "file": "alerts/alerts.controller.ts",
+    "permission": "alert.handle",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Param('id', ParseUUIDPipe)",
+      "Body()",
+      "CurrentUser()"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/auth/login",
+    "controller": "AuthController",
+    "handler": "login",
+    "file": "auth/auth.controller.ts",
+    "permission": null,
+    "public": true,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Body()",
+      "Req()",
+      "Res({ passthrough: true })"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/auth/logout",
+    "controller": "AuthController",
+    "handler": "logout",
+    "file": "auth/auth.controller.ts",
+    "permission": null,
+    "public": false,
+    "allowPasswordChange": true,
+    "parameters": [
+      "CurrentUser()",
+      "Res({ passthrough: true })"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/auth/me",
+    "controller": "AuthController",
+    "handler": "me",
+    "file": "auth/auth.controller.ts",
+    "permission": null,
+    "public": false,
+    "allowPasswordChange": true,
+    "parameters": [
+      "CurrentUser()"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/auth/change-password",
+    "controller": "AuthController",
+    "handler": "change",
+    "file": "auth/auth.controller.ts",
+    "permission": null,
+    "public": false,
+    "allowPasswordChange": true,
+    "parameters": [
+      "CurrentUser()",
+      "Body()",
+      "Res({ passthrough: true })"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/catalogs/import/template",
+    "controller": "CatalogImportController",
+    "handler": "template",
+    "file": "catalogs/catalog-import.controller.ts",
+    "permission": "catalog.manage",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Res({ passthrough: true })"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/catalogs/import/preview",
+    "controller": "CatalogImportController",
+    "handler": "preview",
+    "file": "catalogs/catalog-import.controller.ts",
+    "permission": "catalog.manage",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Req()"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/catalogs/import/commit",
+    "controller": "CatalogImportController",
+    "handler": "commit",
+    "file": "catalogs/catalog-import.controller.ts",
+    "permission": "catalog.manage",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Req()",
+      "CurrentUser()"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/catalogs/:type",
+    "controller": "CatalogsController",
+    "handler": "list",
+    "file": "catalogs/catalogs.controller.ts",
+    "permission": null,
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Param('type')",
+      "CurrentUser()",
+      "Query('q')",
+      "Query('all')"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/catalogs/:type",
+    "controller": "CatalogsController",
+    "handler": "create",
+    "file": "catalogs/catalogs.controller.ts",
+    "permission": null,
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Param('type')",
+      "Body()",
+      "CurrentUser()"
+    ]
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/catalogs/:type/:id",
+    "controller": "CatalogsController",
+    "handler": "update",
+    "file": "catalogs/catalogs.controller.ts",
+    "permission": null,
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Param('type')",
+      "Param('id', ParseUUIDPipe)",
+      "Body()",
+      "CurrentUser()"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/inspections",
+    "controller": "InspectionsController",
+    "handler": "list",
+    "file": "inspections/inspections.controller.ts",
+    "permission": "inspection.read",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Query()"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/findings",
+    "controller": "InspectionsController",
+    "handler": "findings",
+    "file": "inspections/inspections.controller.ts",
+    "permission": "inspection.read",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Query()"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/inspections/:id",
+    "controller": "InspectionsController",
+    "handler": "get",
+    "file": "inspections/inspections.controller.ts",
+    "permission": "inspection.read",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Param('id', ParseUUIDPipe)"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/inspections",
+    "controller": "InspectionsController",
+    "handler": "create",
+    "file": "inspections/inspections.controller.ts",
+    "permission": "inspection.write",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Body()",
+      "CurrentUser()"
+    ]
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/inspections/:id",
+    "controller": "InspectionsController",
+    "handler": "update",
+    "file": "inspections/inspections.controller.ts",
+    "permission": "inspection.write",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Param('id', ParseUUIDPipe)",
+      "Body()",
+      "CurrentUser()"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/inspections/:id/findings",
+    "controller": "InspectionsController",
+    "handler": "addFinding",
+    "file": "inspections/inspections.controller.ts",
+    "permission": "inspection.write",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Param('id', ParseUUIDPipe)",
+      "Body()",
+      "CurrentUser()"
+    ]
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/findings/:id",
+    "controller": "InspectionsController",
+    "handler": "updateFinding",
+    "file": "inspections/inspections.controller.ts",
+    "permission": "inspection.write",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Param('id', ParseUUIDPipe)",
+      "Body()",
+      "CurrentUser()"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/findings/:id/remediations",
+    "controller": "InspectionsController",
+    "handler": "remediate",
+    "file": "inspections/inspections.controller.ts",
+    "permission": "inspection.write",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Param('id', ParseUUIDPipe)",
+      "Body()",
+      "CurrentUser()"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/findings/:id/verify",
+    "controller": "InspectionsController",
+    "handler": "verify",
+    "file": "inspections/inspections.controller.ts",
+    "permission": "inspection.verify",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Param('id', ParseUUIDPipe)",
+      "Body()",
+      "CurrentUser()"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/inspections/:id/files",
+    "controller": "InspectionsController",
+    "handler": "upload",
+    "file": "inspections/inspections.controller.ts",
+    "permission": "inspection.write",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Param('id', ParseUUIDPipe)",
+      "Req()",
+      "Query('kind')",
+      "Query('findingId')",
+      "Headers('x-file-name')",
+      "CurrentUser()"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/inspections/:id/files/:fileId",
+    "controller": "InspectionsController",
+    "handler": "download",
+    "file": "inspections/inspections.controller.ts",
+    "permission": "inspection.read",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Param('id', ParseUUIDPipe)",
+      "Param('fileId', ParseUUIDPipe)",
+      "Res({ passthrough: true })"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/health",
+    "controller": "MiscController",
+    "handler": "health",
+    "file": "misc/misc.controller.ts",
+    "permission": null,
+    "public": true,
+    "allowPasswordChange": false,
+    "parameters": []
+  },
+  {
+    "method": "GET",
+    "path": "/api/system/info",
+    "controller": "MiscController",
+    "handler": "info",
+    "file": "misc/misc.controller.ts",
+    "permission": null,
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": []
+  },
+  {
+    "method": "GET",
+    "path": "/api/system/status",
+    "controller": "MiscController",
+    "handler": "status",
+    "file": "misc/misc.controller.ts",
+    "permission": "system.config",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": []
+  },
+  {
+    "method": "GET",
+    "path": "/api/system/notifications",
+    "controller": "MiscController",
+    "handler": "notifications",
+    "file": "misc/misc.controller.ts",
+    "permission": "system.config",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": []
+  },
+  {
+    "method": "POST",
+    "path": "/api/system/notifications/run",
+    "controller": "MiscController",
+    "handler": "runDigest",
+    "file": "misc/misc.controller.ts",
+    "permission": "system.config",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "CurrentUser()"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/offices",
+    "controller": "MiscController",
+    "handler": "offices",
+    "file": "misc/misc.controller.ts",
+    "permission": "catalog.read",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": []
+  },
+  {
+    "method": "POST",
+    "path": "/api/offices",
+    "controller": "MiscController",
+    "handler": "createOffice",
+    "file": "misc/misc.controller.ts",
+    "permission": "catalog.manage",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Body()",
+      "CurrentUser()"
+    ]
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/offices/:id",
+    "controller": "MiscController",
+    "handler": "updateOffice",
+    "file": "misc/misc.controller.ts",
+    "permission": "catalog.manage",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Param('id', ParseUUIDPipe)",
+      "Body()",
+      "CurrentUser()"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/roles/matrix",
+    "controller": "MiscController",
+    "handler": "matrix",
+    "file": "misc/misc.controller.ts",
+    "permission": "role.view",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": []
+  },
+  {
+    "method": "GET",
+    "path": "/api/audit-logs",
+    "controller": "MiscController",
+    "handler": "audit",
+    "file": "misc/misc.controller.ts",
+    "permission": "audit.view",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Query('entity')",
+      "Query('page')",
+      "Query('pageSize')"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/permits/status-counts",
+    "controller": "PermitsController",
+    "handler": "counts",
+    "file": "permits/permits.controller.ts",
+    "permission": "permit.read",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": []
+  },
+  {
+    "method": "GET",
+    "path": "/api/permits/import/template",
+    "controller": "PermitsController",
+    "handler": "template",
+    "file": "permits/permits.controller.ts",
+    "permission": "permit.import",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Res({ passthrough: true })"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/permits/import/preview",
+    "controller": "PermitsController",
+    "handler": "preview",
+    "file": "permits/permits.controller.ts",
+    "permission": "permit.import",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Req()",
+      "CurrentUser()"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/permits/import/report",
+    "controller": "PermitsController",
+    "handler": "report",
+    "file": "permits/permits.controller.ts",
+    "permission": "permit.import",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Req()",
+      "CurrentUser()",
+      "Res({ passthrough: true })"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/permits/import/commit",
+    "controller": "PermitsController",
+    "handler": "commit",
+    "file": "permits/permits.controller.ts",
+    "permission": "permit.import",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Req()",
+      "CurrentUser()"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/permits",
+    "controller": "PermitsController",
+    "handler": "list",
+    "file": "permits/permits.controller.ts",
+    "permission": "permit.read",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Query()"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/permits/:id",
+    "controller": "PermitsController",
+    "handler": "get",
+    "file": "permits/permits.controller.ts",
+    "permission": "permit.read",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Param('id', ParseUUIDPipe)"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/permits",
+    "controller": "PermitsController",
+    "handler": "create",
+    "file": "permits/permits.controller.ts",
+    "permission": "permit.write",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Body()",
+      "CurrentUser()"
+    ]
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/permits/:id",
+    "controller": "PermitsController",
+    "handler": "update",
+    "file": "permits/permits.controller.ts",
+    "permission": "permit.write",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Param('id', ParseUUIDPipe)",
+      "Body()",
+      "CurrentUser()"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/permits/:id/confirm",
+    "controller": "PermitsController",
+    "handler": "confirm",
+    "file": "permits/permits.controller.ts",
+    "permission": "permit.confirm",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Param('id', ParseUUIDPipe)",
+      "CurrentUser()"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/permits/:id/events",
+    "controller": "PermitsController",
+    "handler": "addEvent",
+    "file": "permits/permits.controller.ts",
+    "permission": "permit.confirm",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Param('id', ParseUUIDPipe)",
+      "Body()",
+      "CurrentUser()"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/permits/:id/void",
+    "controller": "PermitsController",
+    "handler": "voidPermit",
+    "file": "permits/permits.controller.ts",
+    "permission": "permit.confirm",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Param('id', ParseUUIDPipe)",
+      "Body()",
+      "CurrentUser()"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/permits/:id/requests",
+    "controller": "PermitsController",
+    "handler": "createRequest",
+    "file": "permits/permits.controller.ts",
+    "permission": "permit.write",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Param('id', ParseUUIDPipe)",
+      "Body()",
+      "CurrentUser()"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/permits/requests/list",
+    "controller": "PermitsController",
+    "handler": "listRequests",
+    "file": "permits/permits.controller.ts",
+    "permission": "permit.read",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Query()",
+      "CurrentUser()"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/permits/requests/:rid/approve",
+    "controller": "PermitsController",
+    "handler": "approveRequest",
+    "file": "permits/permits.controller.ts",
+    "permission": "permit.confirm",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Param('rid', ParseUUIDPipe)",
+      "Body()",
+      "CurrentUser()"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/permits/requests/:rid/reject",
+    "controller": "PermitsController",
+    "handler": "rejectRequest",
+    "file": "permits/permits.controller.ts",
+    "permission": "permit.confirm",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Param('rid', ParseUUIDPipe)",
+      "Body()",
+      "CurrentUser()"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/permits/:id/files",
+    "controller": "PermitsController",
+    "handler": "upload",
+    "file": "permits/permits.controller.ts",
+    "permission": "permit.write",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Param('id', ParseUUIDPipe)",
+      "Req()",
+      "Query('kind')",
+      "Headers('x-file-name')",
+      "CurrentUser()"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/permits/:id/files/:fileId",
+    "controller": "PermitsController",
+    "handler": "download",
+    "file": "permits/permits.controller.ts",
+    "permission": "permit.read",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Param('id', ParseUUIDPipe)",
+      "Param('fileId', ParseUUIDPipe)",
+      "Res({ passthrough: true })"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/reports/dashboard",
+    "controller": "ReportsController",
+    "handler": "dashboard",
+    "file": "reports/reports.controller.ts",
+    "permission": "report.view",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Query()",
+      "CurrentUser()"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/reports/export",
+    "controller": "ReportsController",
+    "handler": "export",
+    "file": "reports/reports.controller.ts",
+    "permission": "report.view",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Query()",
+      "CurrentUser()",
+      "Res({ passthrough: true })"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/users",
+    "controller": "UsersController",
+    "handler": "list",
+    "file": "users/users.controller.ts",
+    "permission": "user.manage",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Query('q')",
+      "Query('role')",
+      "Query('page')",
+      "Query('pageSize')"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/users/:id",
+    "controller": "UsersController",
+    "handler": "get",
+    "file": "users/users.controller.ts",
+    "permission": "user.manage",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Param('id', ParseUUIDPipe)"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/users",
+    "controller": "UsersController",
+    "handler": "create",
+    "file": "users/users.controller.ts",
+    "permission": "user.manage",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Body()",
+      "CurrentUser()"
+    ]
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/users/:id",
+    "controller": "UsersController",
+    "handler": "update",
+    "file": "users/users.controller.ts",
+    "permission": "user.manage",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Param('id', ParseUUIDPipe)",
+      "Body()",
+      "CurrentUser()"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/users/:id/reset-password",
+    "controller": "UsersController",
+    "handler": "reset",
+    "file": "users/users.controller.ts",
+    "permission": "user.manage",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Param('id', ParseUUIDPipe)",
+      "Body()",
+      "CurrentUser()"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/users/:id/unlock",
+    "controller": "UsersController",
+    "handler": "unlock",
+    "file": "users/users.controller.ts",
+    "permission": "user.manage",
+    "public": false,
+    "allowPasswordChange": false,
+    "parameters": [
+      "Param('id', ParseUUIDPipe)",
+      "CurrentUser()"
+    ]
+  }
+]
