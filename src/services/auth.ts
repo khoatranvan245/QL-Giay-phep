@@ -6,7 +6,8 @@ import { ApiError } from "@/lib/http";
 import { audit, revokeAll } from "@/lib/audit";
 import { token } from "@/lib/session";
 import type { Session } from "@/types/session";
-import type { PoolClient } from "pg";
+import type { users } from "@prisma/client";
+import type { Database } from "@/lib/db";
 
 const placeholder = bcrypt.hash(randomBytes(24).toString("hex"), 12);
 export function passwordPolicy(password: unknown): asserts password is string {
@@ -23,13 +24,11 @@ export function passwordPolicy(password: unknown): asserts password is string {
       "Mật khẩu cần từ 10 đến 72 ký tự, có chữ Latin và số, tối đa 72 byte.",
     );
 }
-async function newSession(c: PoolClient, id: string, version: number) {
-  const {
-    rows: [s],
-  } = await c.query(
-    "INSERT INTO user_sessions(user_id,expires_at) VALUES ($1,now()+interval '8 hours') RETURNING id",
-    [id],
-  );
+async function newSession(c: Database, id: string, version: number) {
+  const s = await c.orm.user_sessions.create({
+    data: { user_id: id, expires_at: new Date(Date.now() + 8 * 3600000) },
+    select: { id: true },
+  });
   return token(id, s.id, version);
 }
 export async function authenticate(username: unknown, password: unknown) {
@@ -45,7 +44,18 @@ export async function authenticate(username: unknown, password: unknown) {
   const result = await transaction(async (c) => {
     const {
       rows: [u],
-    } = await c.query(
+    } = await c.query<
+      Pick<
+        users,
+        | "id"
+        | "username"
+        | "password_hash"
+        | "failed_attempts"
+        | "token_version"
+        | "is_active"
+        | "must_change_password"
+      > & { locked: boolean | null }
+    >(
       `SELECT id,username,password_hash,failed_attempts,token_version,is_active,must_change_password,
       locked_until>now() AS locked FROM users WHERE lower(username)=lower($1) AND is_sample = ${sampleData} FOR UPDATE`,
       [username.trim()],
@@ -72,10 +82,15 @@ export async function authenticate(username: unknown, password: unknown) {
       await audit(c, u, "auth", u.id, lock ? "ACCOUNT_LOCKED" : "LOGIN_FAILED");
       return null;
     }
-    await c.query(
-      "UPDATE users SET failed_attempts=0,locked_until=NULL,last_login_at=now() WHERE id=$1",
-      [u.id],
-    );
+    await c.orm.users.update({
+      where: { id: u.id },
+      data: {
+        failed_attempts: 0,
+        locked_until: null,
+        last_login_at: new Date(),
+      },
+      select: { id: true },
+    });
     await audit(c, u, "auth", u.id, "LOGIN");
     return {
       jwt: await newSession(c, u.id, u.token_version),
@@ -115,13 +130,16 @@ export async function changePassword(
     );
     if (!u || !(await bcrypt.compare(currentPassword, u.password_hash)))
       throw new ApiError(400, "Mật khẩu hiện tại không đúng.");
-    const {
-      rows: [r],
-    } = await c.query(
-      `UPDATE users SET password_hash=$2,must_change_password=false,token_version=token_version+1,
-     updated_at=now() WHERE id=$1 RETURNING token_version`,
-      [user.id, await bcrypt.hash(newPassword, 12)],
-    );
+    const r = await c.orm.users.update({
+      where: { id: user.id },
+      data: {
+        password_hash: await bcrypt.hash(newPassword, 12),
+        must_change_password: false,
+        token_version: { increment: 1 },
+        updated_at: new Date(),
+      },
+      select: { token_version: true },
+    });
     await revokeAll(c, user.id);
     await audit(c, user, "auth", user.id, "PASSWORD_CHANGED");
     return newSession(c, user.id, r.token_version);
@@ -129,10 +147,10 @@ export async function changePassword(
 }
 export async function revokeSession(user: Session) {
   await transaction(async (c) => {
-    await c.query(
-      "UPDATE user_sessions SET revoked_at=now() WHERE id=$1 AND user_id=$2",
-      [user.sid, user.id],
-    );
+    await c.orm.user_sessions.updateMany({
+      where: { id: user.sid, user_id: user.id },
+      data: { revoked_at: new Date() },
+    });
     await audit(c, user, "auth", user.id, "LOGOUT");
   });
 }

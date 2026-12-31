@@ -12,6 +12,14 @@ Supabase đã có tài khoản admin và các bucket riêng tư. Xem [hướng d
 
 Truy cập [trang đăng nhập](http://127.0.0.1:3100/login). Next.js dùng Node.js 24 và đọc `DATABASE_URL` từ môi trường. Khi chọn database mẫu, lệnh tự bật cụm PostgreSQL mẫu đã có tại cổng 55432 khi cần. Migration và nạp mẫu là các lệnh riêng. Nhấn **Ctrl+C** để dừng web. PostgreSQL tiếp tục chạy để dùng lại lần sau.
 
+## Prisma và tài khoản đơn vị
+
+Ứng dụng dùng Prisma Client 7 và adapter @prisma/adapter-pg qua src/lib/prisma.ts. Prisma quản lý pool kết nối và giao dịch. Schema 26 bảng nằm tại prisma/schema.prisma. Xem [quy ước truy vấn và kiểm thử](docs/23-prisma.md). Giữ db/migrations làm nguồn quản lý thay đổi database, bao gồm view, trigger, chỉ mục và ràng buộc. Không chạy prisma db push hoặc migrate reset vào Supabase.
+
+- npm run prisma:validate kiểm tra schema. npm run prisma:generate tạo client, cũng chạy khi cài đặt và build.
+- npm run db:units xem danh sách thiếu trên Supabase. npm run db:units -- --apply ghi trong một giao dịch. Script dừng nếu có tài khoản hoặc văn phòng xung đột và giữ mật khẩu tài khoản đã có.
+- Bốn văn phòng III.1 đến III.4 tương ứng vp1 đến vp4. qltcgt và qlbt là tài khoản cấp phòng. Mật khẩu tạm riêng được lưu dưới data/tai-khoan-supabase.txt trên máy quản trị, tách biệt dữ liệu mẫu ở data/phase2. Bàn giao từng mật khẩu riêng, đổi khi đăng nhập lần đầu và xóa bản tạm khi hoàn tất.
+
 ## Hướng dẫn
 
 - [Cấu hình PostgreSQL local hoặc từ xa và chạy migration](docs/21-cau-hinh-postgresql.md)

@@ -29,6 +29,7 @@ export async function runOperation(work, lock = false) {
           "Phát hiện dữ liệu khác môi trường. Kiểm tra cấu hình database.",
         );
       const db = {
+        orm: c.orm,
         query: async (...args) => (await c.query(...args)).rows,
         one: async (...args) => (await c.query(...args)).rows[0],
         tx: (fn) => fn(c),

@@ -1,5 +1,5 @@
 import { sampleData } from "@/lib/data-mode";
-import type { PoolClient } from "pg";
+import type { Database } from "@/lib/db";
 import { db, transaction } from "@/lib/db";
 import { ApiError } from "@/lib/http";
 import { paging, uuid } from "./directory";
@@ -150,7 +150,7 @@ export function requests(q: URLSearchParams, u: User) {
     "pr.created_at,pr.id",
   );
 }
-export async function permit(c: PoolClient, id: string) {
+export async function permit(c: Database, id: string) {
   const p = (
     await c.query(SELECT + ` WHERE p.id=$1 AND p.is_sample = ${sampleData}`, [
       id,
@@ -159,7 +159,7 @@ export async function permit(c: PoolClient, id: string) {
   if (!p) throw new ApiError(404, "Không tìm thấy giấy phép.");
   return camel<Permit>(p);
 }
-export async function detail(c: PoolClient, id: string) {
+export async function detail(c: Database, id: string) {
   const p = await permit(c, id);
   const rows = async (sql: string) =>
     (await c.query(sql, [id])).rows.map(camel);
@@ -169,12 +169,37 @@ export async function detail(c: PoolClient, id: string) {
   const files = await rows(
     "SELECT f.id,f.kind,f.file_name,f.mime,f.size_bytes,f.uploaded_at,u.full_name AS uploaded_by_name FROM permit_files f LEFT JOIN users u ON u.id=f.uploaded_by WHERE f.permit_id=$1 ORDER BY f.uploaded_at DESC",
   );
-  const inspections = await rows(
-    `SELECT id,code,inspect_date,status,inspectors FROM inspections WHERE permit_id=$1 AND is_sample = ${sampleData} ORDER BY inspect_date DESC`,
-  );
-  const history = await rows(
-    "SELECT id,at,action,username,before,after FROM audit_logs WHERE entity='permit' AND entity_id=$1 ORDER BY id DESC LIMIT 100",
-  );
+  const inspections = (
+    await c.orm.inspections.findMany({
+      where: { permit_id: id, is_sample: sampleData },
+      select: {
+        id: true,
+        code: true,
+        inspect_date: true,
+        status: true,
+        inspectors: true,
+      },
+      orderBy: { inspect_date: "desc" },
+    })
+  ).map(({ inspect_date, ...row }) => ({
+    ...row,
+    inspectDate: inspect_date.toISOString().slice(0, 10),
+  }));
+  const history = (
+    await c.orm.audit_logs.findMany({
+      where: { entity: "permit", entity_id: id },
+      orderBy: { id: "desc" },
+      take: 100,
+      select: {
+        id: true,
+        at: true,
+        action: true,
+        username: true,
+        before: true,
+        after: true,
+      },
+    })
+  ).map((row) => ({ ...row, at: row.at.toISOString(), id: String(row.id) }));
   const requests = await rows(
     "SELECT " +
       proposalFields +

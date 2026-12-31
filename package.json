@@ -8,7 +8,7 @@
   "scripts": {
     "predev": "node scripts/predev.mjs",
     "dev": "next dev --hostname 127.0.0.1 --port 3100",
-    "build": "next build",
+    "build": "prisma generate && next build",
     "start": "next start --port 3100",
     "check": "tsc --noEmit",
     "db:migrate": "node scripts/migrate.mjs",
@@ -23,10 +23,16 @@
     "test:real": "node tests/roles.mjs --real",
     "pretest": "node scripts/check-test-db.mjs",
     "test:storage": "node tests/storage.mjs",
-    "test:restore": "node tests/restore.mjs"
+    "test:restore": "node tests/restore.mjs",
+    "postinstall": "prisma generate",
+    "prisma:generate": "prisma generate",
+    "prisma:validate": "prisma validate",
+    "db:units": "node scripts/provision-units.mjs"
   },
   "dependencies": {
     "@next/env": "16.5.3",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
     "@supabase/supabase-js": "2.121.0",
     "bcryptjs": "3.0.3",
     "exceljs": "^4.4.0",
@@ -45,6 +51,7 @@
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "playwright-core": "1.66.1",
+    "prisma": "7.10.1",
     "typescript": "5.9.3"
   }
 }

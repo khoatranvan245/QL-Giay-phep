@@ -3,7 +3,7 @@ import type { Session, User } from "@/types/session";
 import { SignJWT, jwtVerify } from "jose";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
-import { db } from "./db";
+import { prisma } from "./prisma";
 import { ApiError } from "./http";
 
 export const cookieName = "gp_phase2";
@@ -38,18 +38,17 @@ export async function session(): Promise<Session | null> {
   if (!result?.payload.sub || typeof result.payload.sid !== "string")
     return null;
   const { sub, sid, version } = result.payload;
-  const { rows } = await db().query<User>(
-    `SELECT u.is_sample AS "isSample",u.id,u.username,u.email,u.phone,u.role_code AS "roleCode",u.must_change_password AS "mustChangePassword",
+  const rows = await prisma().$queryRaw<
+    User[]
+  >`SELECT u.is_sample AS "isSample",u.id,u.username,u.email,u.phone,u.role_code AS "roleCode",u.must_change_password AS "mustChangePassword",
        r.is_office_scoped AS "isOfficeScoped",
        ARRAY(SELECT o.id FROM offices o JOIN user_offices a ON a.office_id=o.id 
          WHERE a.user_id=u.id AND o.is_active AND o.is_sample = ${sampleData} ORDER BY o.code) AS "officeIds",u.full_name AS "fullName",r.name AS "roleName",
        ARRAY(SELECT permission_code FROM role_permissions WHERE role_code=u.role_code) AS permissions
        FROM users u JOIN roles r ON r.code=u.role_code JOIN user_sessions s ON s.user_id=u.id
-       WHERE u.id=$1 AND s.id=$2 AND u.token_version=$3 AND u.is_sample = ${sampleData} AND u.is_active
+       WHERE u.id=${sub}::uuid AND s.id=${sid}::uuid AND u.token_version=${version} AND u.is_sample = ${sampleData} AND u.is_active
          
-         AND (u.locked_until IS NULL OR u.locked_until<=now()) AND s.revoked_at IS NULL AND s.expires_at>now()`,
-    [sub, sid, version],
-  );
+         AND (u.locked_until IS NULL OR u.locked_until<=now()) AND s.revoked_at IS NULL AND s.expires_at>now()`;
   return rows[0] ? { ...rows[0], sid } : null;
 }
 export async function requireUser(permission?: string, allowPending = false) {

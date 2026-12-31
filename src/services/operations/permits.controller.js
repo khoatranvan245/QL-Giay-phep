@@ -1,3 +1,4 @@
+import { createPermitRow } from "@/services/permits";
 import { sampleData } from "@/lib/data-mode";
 import * as modCommon from "./bridge.js";
 import * as modUtil from "./util.js";
@@ -25,46 +26,18 @@ const COLS = [
 ];
 async function insertPermit(c, d, u, audit, source = "manual") {
   const confirmed = u.permissions.includes("permit.confirm");
-  const code = (
-    await c.query(
-      `SELECT 'GP-' || to_char(now() AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY') || '-' || lpad(nextval('permit_code_seq')::text, 6, '0') AS code`,
-    )
-  ).rows[0].code;
-  const r = await c.query(
-    `INSERT INTO permits (is_sample,code, permit_no, issue_date, authority_id, issuer_type, organization_id, work_name, content, route_id, km_start_m, km_end_m,
-       jurisdiction_id, office_id, start_date, end_date, conditions, confirmed_at, confirmed_by, created_by, updated_by)
-     VALUES (${sampleData},$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16, ${confirmed ? "now()" : "NULL"}, $17, $18, $18) RETURNING id, code`,
-    [
-      code,
-      d.permitNo,
-      d.issueDate,
-      d.authorityId,
-      d.issuerType,
-      d.organizationId,
-      d.workName,
-      d.content,
-      d.routeId,
-      d.kmStartM,
-      d.kmEndM,
-      d.jurisdictionId,
-      d.officeId,
-      d.startDate,
-      d.endDate,
-      d.conditions,
-      confirmed ? u.id : null,
-      u.id,
-    ],
-  );
+  const r = await createPermitRow(c, d, u.id, confirmed);
+  const code = r.code;
   await audit.log(
     "permit",
-    r.rows[0].id,
+    r.id,
     "CREATE",
     null,
     { ...d, code, source, confirmed },
     u,
     c,
   );
-  return r.rows[0];
+  return r;
 }
 export class PermitsController {
   constructor({ db, audit, files, alerts }) {
@@ -499,11 +472,11 @@ export class PermitsController {
           let orgId = r.organizationId ?? created.get(r.orgName.toLowerCase());
           if (!orgId) {
             orgId = (
-              await c.query(
-                `INSERT INTO organizations (is_sample,name) VALUES (${sampleData},$1) RETURNING id`,
-                [r.orgName],
-              )
-            ).rows[0].id;
+              await c.orm.organizations.create({
+                data: { is_sample: sampleData, name: r.orgName },
+                select: { id: true },
+              })
+            ).id;
             created.set(r.orgName.toLowerCase(), orgId);
             await this.audit.log(
               "organizations",
@@ -553,10 +526,19 @@ export class PermitsController {
     if (!p) throw new modCommon.NotFoundException("Không tìm thấy giấy phép");
     modUtil.assertOffice(u, p.office_id);
     const f = await this.files.save(req.body, name, "permits");
-    const r = await this.db.one(
-      `INSERT INTO permit_files (permit_id, kind, file_name, storage_key, mime, size_bytes, sha256, uploaded_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
-      [id, kind, f.fileName, f.storageKey, f.mime, f.sizeBytes, f.sha256, u.id],
-    );
+    const r = await this.db.orm.permit_files.create({
+      data: {
+        permit_id: id,
+        kind,
+        file_name: f.fileName,
+        storage_key: f.storageKey,
+        mime: f.mime,
+        size_bytes: BigInt(f.sizeBytes),
+        sha256: f.sha256,
+        uploaded_by: u.id,
+      },
+      select: { id: true },
+    });
     await this.audit.log(
       "permit",
       id,
@@ -569,10 +551,10 @@ export class PermitsController {
   }
 
   async download(id, fileId, res) {
-    const f = await this.db.one(
-      `SELECT * FROM permit_files WHERE id = $1 AND permit_id = $2`,
-      [fileId, id],
-    );
+    const f = await this.db.orm.permit_files.findFirst({
+      where: { id: fileId, permit_id: id },
+      select: { mime: true, file_name: true, storage_key: true },
+    });
     if (!f) throw new modCommon.NotFoundException("Không tìm thấy tệp");
     res.set({
       "Content-Type": f.mime,

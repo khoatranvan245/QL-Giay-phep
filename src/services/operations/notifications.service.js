@@ -147,16 +147,31 @@ export class NotificationsService {
             html,
             text,
           });
-          await this.db.query(
-            `INSERT INTO notification_log (kind, user_id, recipient, subject, items, status) VALUES ('DIGEST',$1,$2,$3,$4,'SENT')`,
-            [u.id, u.email, subject, items],
-          );
+          await this.db.orm.notification_log.create({
+            data: {
+              kind: "DIGEST",
+              user_id: u.id,
+              recipient: u.email,
+              subject,
+              items,
+              status: "SENT",
+            },
+            select: { id: true },
+          });
           out.sent++;
         } catch (e) {
-          await this.db.query(
-            `INSERT INTO notification_log (kind, user_id, recipient, subject, items, status, error) VALUES ('DIGEST',$1,$2,$3,$4,'FAILED',$5)`,
-            [u.id, u.email, subject, items, String(e.message).slice(0, 500)],
-          );
+          await this.db.orm.notification_log.create({
+            data: {
+              kind: "DIGEST",
+              user_id: u.id,
+              recipient: u.email,
+              subject,
+              items,
+              status: "FAILED",
+              error: String(e.message).slice(0, 500),
+            },
+            select: { id: true },
+          });
           out.failed++;
         }
       }

@@ -389,7 +389,7 @@ export class ReportsController {
     const scope = u.isOfficeScoped ? u.officeIds : null;
     if (q.officeId)
       parts.push(
-        `Văn phòng: ${(await this.db.one(`SELECT name FROM offices WHERE id = $1`, [q.officeId]))?.name ?? ""}`,
+        `Văn phòng: ${(await this.db.orm.offices.findUnique({ where: { id: q.officeId }, select: { name: true } }))?.name ?? ""}`,
       );
     else if (scope) parts.push("Phạm vi: Văn phòng được phân công");
     if (q.issuerType && ISS[q.issuerType])

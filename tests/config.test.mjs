@@ -78,3 +78,17 @@ test("External database predev runs without local tools, migration or network", 
   });
   assert.equal(result.status, 0, result.stderr);
 });
+
+test("Application database access stays inside Prisma", async () => {
+  const { readFileSync, readdirSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  for (const file of readdirSync("src", { recursive: true })) {
+    if (!/\.[jt]sx?$/.test(file)) continue;
+    const source = readFileSync(join("src", file), "utf8");
+    assert.doesNotMatch(
+      source,
+      /(?:from\s+|(?:import|require)\s*\(\s*)["']pg["']|\$(?:query|execute)RawUnsafe\b/,
+      file,
+    );
+  }
+});

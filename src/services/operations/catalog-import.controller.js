@@ -177,26 +177,37 @@ export class CatalogImportController {
     try {
       const counts = await this.db.tx(async (c) => {
         const cnt = {};
-        for (const x of r.routes.rows)
-          await c.query(
-            `INSERT INTO routes (is_sample,code, name, road_class) VALUES (${sampleData},$1,$2,$3)`,
-            [x.a, x.b, x.cls],
-          );
-        for (const x of r.authorities.rows)
-          await c.query(
-            `INSERT INTO issuing_authorities (is_sample,code, name) VALUES (${sampleData},$1,$2)`,
-            [x.a, x.b],
-          );
-        for (const x of r.jurisdictions.rows)
-          await c.query(
-            `INSERT INTO jurisdictions (is_sample,code, name, office_id) VALUES (${sampleData},$1,$2,$3)`,
-            [x.a, x.b, x.off],
-          );
-        for (const x of r.organizations.rows)
-          await c.query(
-            `INSERT INTO organizations (is_sample,name, tax_code, address) VALUES (${sampleData},$1,$2,$3)`,
-            [x.a, x.b || null, x.c || null],
-          );
+        await c.orm.routes.createMany({
+          data: r.routes.rows.map((x) => ({
+            is_sample: sampleData,
+            code: x.a,
+            name: x.b,
+            road_class: x.cls,
+          })),
+        });
+        await c.orm.issuing_authorities.createMany({
+          data: r.authorities.rows.map((x) => ({
+            is_sample: sampleData,
+            code: x.a,
+            name: x.b,
+          })),
+        });
+        await c.orm.jurisdictions.createMany({
+          data: r.jurisdictions.rows.map((x) => ({
+            is_sample: sampleData,
+            code: x.a,
+            name: x.b,
+            office_id: x.off,
+          })),
+        });
+        await c.orm.organizations.createMany({
+          data: r.organizations.rows.map((x) => ({
+            is_sample: sampleData,
+            name: x.a,
+            tax_code: x.b || null,
+            address: x.c || null,
+          })),
+        });
         for (const [k, v] of Object.entries(r)) cnt[k] = v.rows.length;
         await this.audit.log("catalog", null, "IMPORT", null, cnt, u, c);
         return cnt;

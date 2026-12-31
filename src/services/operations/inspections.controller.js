@@ -192,39 +192,33 @@ export class InspectionsController {
             `SELECT 'KT-' || to_char(now() AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY') || '-' || lpad(nextval('inspection_code_seq')::text, 6, '0') AS code`,
           )
         ).rows[0].code;
-        const r = await c.query(
-          `INSERT INTO inspections (is_sample,code, permit_id, office_id, inspect_date, location, route_id, km_from_m, km_to_m, inspectors, content, result, actual_status, compliance, status, created_by, updated_by)
-           VALUES (${sampleData},$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$15) RETURNING id`,
-          [
+        const { id: iid } = await c.orm.inspections.create({
+          data: {
+            ...d,
+            inspect_date: new Date(d.inspect_date),
+            is_sample: sampleData,
             code,
-            permit.id,
-            permit.office_id,
-            d.inspect_date,
-            d.location,
-            permit.route_id,
-            d.km_from_m,
-            d.km_to_m,
-            d.inspectors,
-            d.content,
-            d.result,
-            d.actual_status,
-            d.compliance,
+            permit_id: permit.id,
+            office_id: permit.office_id,
+            route_id: permit.route_id,
             status,
-            u.id,
-          ],
-        );
-        const iid = r.rows[0].id;
-        for (const f of initial) {
-          await c.query(
-            `INSERT INTO findings (inspection_id, description, requirement, due_date) VALUES ($1,$2,$3,$4)`,
-            [
-              iid,
-              txt(f.description, 2000, "Mô tả tồn tại", true),
-              txt(f.requirement, 2000, "Yêu cầu khắc phục"),
-              date(f.dueDate, "Thời hạn khắc phục", false),
-            ],
-          );
-        }
+            created_by: u.id,
+            updated_by: u.id,
+          },
+          select: { id: true },
+        });
+        if (initial.length)
+          await c.orm.findings.createMany({
+            data: initial.map((f) => {
+              const due = date(f.dueDate, "Thời hạn khắc phục", false);
+              return {
+                inspection_id: iid,
+                description: txt(f.description, 2000, "Mô tả tồn tại", true),
+                requirement: txt(f.requirement, 2000, "Yêu cầu khắc phục"),
+                due_date: due ? new Date(due) : null,
+              };
+            }),
+          });
         if (initial.length)
           await c.query(
             `${modAlertsService.FINDING_STATUS_SQL} AND i.id = $1`,
@@ -296,21 +290,18 @@ export class InspectionsController {
       status = "DA_KIEM_TRA";
     }
     await this.db.tx(async (c) => {
-      await c.query(
-        `UPDATE inspections SET inspect_date=$2, location=$3, inspectors=$4, content=$5, result=$6, actual_status=$7, compliance=$8, status=$9, updated_by=$10, updated_at=now(), version = version + 1 WHERE id=$1`,
-        [
-          id,
-          d.inspect_date,
-          d.location,
-          d.inspectors,
-          d.content,
-          d.result,
-          d.actual_status,
-          d.compliance,
+      await c.orm.inspections.update({
+        where: { id },
+        data: {
+          ...d,
+          inspect_date: new Date(d.inspect_date),
           status,
-          u.id,
-        ],
-      );
+          updated_by: u.id,
+          updated_at: new Date(),
+          version: { increment: 1 },
+        },
+        select: { id: true },
+      });
       const before = {},
         after = {};
       for (const k of Object.keys(d))
@@ -330,10 +321,10 @@ export class InspectionsController {
   // ---------- Tồn tại và khắc phục ----------
 
   async addFinding(id, b, u) {
-    const i = await this.db.one(
-      `SELECT office_id FROM inspections WHERE id = $1`,
-      [id],
-    );
+    const i = await this.db.orm.inspections.findUnique({
+      where: { id },
+      select: { office_id: true },
+    });
     if (!i)
       throw new modCommon.NotFoundException("Không tìm thấy đợt kiểm tra");
     modUtil.assertOffice(u, i.office_id);
@@ -343,10 +334,15 @@ export class InspectionsController {
       due: date(b?.dueDate, "Thời hạn khắc phục", false),
     };
     await this.db.tx(async (c) => {
-      const r = await c.query(
-        `INSERT INTO findings (inspection_id, description, requirement, due_date) VALUES ($1,$2,$3,$4) RETURNING id`,
-        [id, d.description, d.requirement, d.due],
-      );
+      const r = await c.orm.findings.create({
+        data: {
+          inspection_id: id,
+          description: d.description,
+          requirement: d.requirement,
+          due_date: d.due ? new Date(d.due) : null,
+        },
+        select: { id: true },
+      });
       await c.query(
         `UPDATE inspections SET status = 'CO_TON_TAI', version=version+1, updated_at = now() WHERE id = $1 AND status IN ('CHUA_KIEM_TRA','DA_KIEM_TRA')`,
         [id],
@@ -359,7 +355,7 @@ export class InspectionsController {
         id,
         "FINDING_ADD",
         null,
-        { findingId: r.rows[0].id, ...d },
+        { findingId: r.id, ...d },
         u,
         c,
       );
@@ -433,18 +429,21 @@ export class InspectionsController {
       );
     const result = txt(b?.result, 3000, "Kết quả khắc phục", true);
     await this.db.tx(async (c) => {
-      const cl = await c.query(
-        `UPDATE findings SET status = 'DA_KHAC_PHUC', updated_at = now() WHERE id = $1 AND status IN ('CAN_KHAC_PHUC','DANG_KHAC_PHUC','CHUA_KHAC_PHUC')`,
-        [id],
-      );
-      if (!cl.rowCount)
+      const cl = await c.orm.findings.updateMany({
+        where: {
+          id,
+          status: { in: ["CAN_KHAC_PHUC", "DANG_KHAC_PHUC", "CHUA_KHAC_PHUC"] },
+        },
+        data: { status: "DA_KHAC_PHUC", updated_at: new Date() },
+      });
+      if (!cl.count)
         throw new modCommon.ConflictException(
           "Tồn tại này vừa được cập nhật bởi người khác, hãy tải lại trang",
         );
-      await c.query(
-        `INSERT INTO finding_remediations (finding_id, result, reported_by) VALUES ($1,$2,$3)`,
-        [id, result, u.id],
-      );
+      await c.orm.finding_remediations.create({
+        data: { finding_id: id, result, reported_by: u.id },
+        select: { id: true },
+      });
       await c.query(`${modAlertsService.FINDING_STATUS_SQL} AND i.id = $1`, [
         f.insp_id,
       ]);
@@ -474,11 +473,14 @@ export class InspectionsController {
       );
     const accept = b.accept;
     await this.db.tx(async (c) => {
-      const vf = await c.query(
-        `UPDATE findings SET status = $2, updated_at = now() WHERE id = $1 AND status = 'DA_KHAC_PHUC'`,
-        [id, accept ? "DA_HOAN_THANH" : "DANG_KHAC_PHUC"],
-      );
-      if (!vf.rowCount)
+      const vf = await c.orm.findings.updateMany({
+        where: { id, status: "DA_KHAC_PHUC" },
+        data: {
+          status: accept ? "DA_HOAN_THANH" : "DANG_KHAC_PHUC",
+          updated_at: new Date(),
+        },
+      });
+      if (!vf.count)
         throw new modCommon.ConflictException(
           "Tồn tại này vừa được xử lý bởi người khác, hãy tải lại trang",
         );
@@ -507,19 +509,19 @@ export class InspectionsController {
   async upload(id, req, kind = "ANH", findingId, name, u) {
     if (!["ANH", "BIEN_BAN"].includes(kind))
       throw new modCommon.BadRequestException("Loại tệp không hợp lệ");
-    const i = await this.db.one(
-      `SELECT office_id FROM inspections WHERE id = $1`,
-      [id],
-    );
+    const i = await this.db.orm.inspections.findUnique({
+      where: { id },
+      select: { office_id: true },
+    });
     if (!i)
       throw new modCommon.NotFoundException("Không tìm thấy đợt kiểm tra");
     modUtil.assertOffice(u, i.office_id);
     if (
       findingId &&
-      !(await this.db.one(
-        `SELECT 1 FROM findings WHERE id = $1 AND inspection_id = $2`,
-        [findingId, id],
-      ))
+      !(await this.db.orm.findings.findFirst({
+        where: { id: findingId, inspection_id: id },
+        select: { id: true },
+      }))
     )
       throw new modCommon.BadRequestException(
         "Tồn tại không thuộc đợt kiểm tra này",
@@ -529,20 +531,20 @@ export class InspectionsController {
       throw new modCommon.BadRequestException(
         "Ảnh hiện trường phải là JPG, PNG hoặc WEBP",
       );
-    const r = await this.db.one(
-      `INSERT INTO inspection_files (inspection_id, finding_id, kind, file_name, storage_key, mime, size_bytes, sha256, uploaded_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
-      [
-        id,
-        findingId || null,
+    const r = await this.db.orm.inspection_files.create({
+      data: {
+        inspection_id: id,
+        finding_id: findingId || null,
         kind,
-        f.fileName,
-        f.storageKey,
-        f.mime,
-        f.sizeBytes,
-        f.sha256,
-        u.id,
-      ],
-    );
+        file_name: f.fileName,
+        storage_key: f.storageKey,
+        mime: f.mime,
+        size_bytes: BigInt(f.sizeBytes),
+        sha256: f.sha256,
+        uploaded_by: u.id,
+      },
+      select: { id: true },
+    });
     await this.audit.log(
       "inspection",
       id,
@@ -555,10 +557,10 @@ export class InspectionsController {
   }
 
   async download(id, fileId, res) {
-    const f = await this.db.one(
-      `SELECT * FROM inspection_files WHERE id = $1 AND inspection_id = $2`,
-      [fileId, id],
-    );
+    const f = await this.db.orm.inspection_files.findFirst({
+      where: { id: fileId, inspection_id: id },
+      select: { mime: true, file_name: true, storage_key: true },
+    });
     if (!f) throw new modCommon.NotFoundException("Không tìm thấy tệp");
     res.set({
       "Content-Type": f.mime,

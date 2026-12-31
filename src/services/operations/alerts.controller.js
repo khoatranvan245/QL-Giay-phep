@@ -10,9 +10,10 @@ export class AlertsController {
 
   async settings() {
     return modUtil.camelRow(
-      await this.db.one(
-        `SELECT thresholds, updated_at FROM alert_settings WHERE id = 1`,
-      ),
+      await this.db.orm.alert_settings.findUniqueOrThrow({
+        where: { id: 1 },
+        select: { thresholds: true, updated_at: true },
+      }),
     );
   }
 
@@ -29,13 +30,14 @@ export class AlertsController {
         "Mốc cảnh báo phải là 1–6 số ngày nguyên khác nhau, từ 1 đến 365",
       );
     const sorted = [...t].sort((a, b) => b - a);
-    const before = await this.db.one(
-      `SELECT thresholds FROM alert_settings WHERE id = 1`,
-    );
-    await this.db.query(
-      `UPDATE alert_settings SET thresholds = $1, updated_by = $2, updated_at = now() WHERE id = 1`,
-      [sorted, u.id],
-    );
+    const before = await this.db.orm.alert_settings.findUniqueOrThrow({
+      where: { id: 1 },
+      select: { thresholds: true },
+    });
+    await this.db.orm.alert_settings.update({
+      where: { id: 1 },
+      data: { thresholds: sorted, updated_by: u.id, updated_at: new Date() },
+    });
     await this.audit.log(
       "alert_settings",
       "1",
@@ -89,17 +91,27 @@ export class AlertsController {
   async handle(id, body, u) {
     if (!HANDLING.includes(body?.handlingStatus))
       throw new modCommon.BadRequestException("Tình trạng xử lý không hợp lệ");
-    const a = await this.db.one(
-      `SELECT a.*, p.office_id FROM alerts a JOIN permits p ON p.id = a.permit_id WHERE a.id = $1`,
-      [id],
-    );
+    const a = await this.db.orm.alerts.findUnique({
+      where: { id },
+      select: {
+        handling_status: true,
+        note: true,
+        permits: { select: { office_id: true } },
+      },
+    });
     if (!a) throw new modCommon.NotFoundException("Không tìm thấy cảnh báo");
-    modUtil.assertOffice(u, a.office_id);
+    modUtil.assertOffice(u, a.permits.office_id);
     const note = (body.note ?? "").toString().slice(0, 1000) || null;
-    await this.db.query(
-      `UPDATE alerts SET handling_status = $2, note = $3, handled_by = $4, handled_at = now() WHERE id = $1`,
-      [id, body.handlingStatus, note, u.id],
-    );
+    await this.db.orm.alerts.update({
+      where: { id },
+      data: {
+        handling_status: body.handlingStatus,
+        note,
+        handled_by: u.id,
+        handled_at: new Date(),
+      },
+      select: { id: true },
+    });
     await this.audit.log(
       "alert",
       id,

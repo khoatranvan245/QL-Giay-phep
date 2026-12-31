@@ -1,5 +1,6 @@
 import { sampleData } from "@/lib/data-mode";
-import { db, transaction } from "@/lib/db";
+import { prisma } from "@/lib/prisma";
+import { transaction } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { ApiError } from "@/lib/http";
 import {
@@ -44,17 +45,33 @@ export function optional(v: unknown, max: number) {
     : text(v, max);
 }
 export async function entries(kind: Kind, q = new URLSearchParams()) {
-  const table = tables[kind];
-  const rows = (
-    await db().query(
-      "SELECT * FROM " +
-        table +
-        ` WHERE is_sample = ${sampleData} AND ($1 OR is_active) AND (name ILIKE $2 OR code ILIKE $2) ORDER BY ` +
-        (kind === "routes" || kind === "jurisdictions" ? "code" : "name") +
-        " LIMIT 1000",
-      [q.get("all") === "true", "%" + (q.get("q") || "").trim() + "%"],
-    )
-  ).rows;
+  const orm = prisma();
+  const contains = (q.get("q") || "").trim();
+  const filter = { contains, mode: "insensitive" as const };
+  const where = {
+    is_sample: sampleData,
+    is_active: q.get("all") === "true" ? undefined : true,
+    OR: [{ name: filter }, { code: filter }],
+  };
+  const rows = await (kind === "routes"
+    ? orm.routes.findMany({ where, orderBy: { code: "asc" }, take: 1000 })
+    : kind === "jurisdictions"
+      ? orm.jurisdictions.findMany({
+          where,
+          orderBy: { code: "asc" },
+          take: 1000,
+        })
+      : kind === "organizations"
+        ? orm.organizations.findMany({
+            where,
+            orderBy: { name: "asc" },
+            take: 1000,
+          })
+        : orm.issuing_authorities.findMany({
+            where,
+            orderBy: { name: "asc" },
+            take: 1000,
+          }));
   return rows.map(camel<Entry>);
 }
 export async function options(): Promise<Options> {
@@ -92,7 +109,15 @@ export async function saveEntry(kind: Kind, b: Body, u: User, id?: string) {
         : null;
       if (id && !before) throw new ApiError(404, "Không tìm thấy mục này.");
       const d: Body = { ...(before ? camel<Body>(before) : {}), ...b };
-      const values: Body = {
+      const values: {
+        name: string;
+        code: string | null;
+        is_active: boolean;
+        road_class?: string;
+        tax_code?: string | null;
+        address?: string | null;
+        office_id?: string | null;
+      } = {
         name: text(d.name, 300),
         code:
           kind === "organizations" ? optional(d.code, 300) : text(d.code, 300),
@@ -150,26 +175,38 @@ export async function saveEntry(kind: Kind, b: Body, u: User, id?: string) {
         ).rowCount
       )
         throw new ApiError(409, "Mã đã tồn tại trong danh mục.");
-      const cols = Object.keys(values),
-        args = Object.values(values),
-        params = cols.map((_, i) => "$" + (i + 1));
-      const sql = id
-        ? "UPDATE " +
-          table +
-          " SET " +
-          cols.map((col, i) => col + "=" + params[i]).join(",") +
-          ` WHERE is_sample = ${sampleData} AND id=$` +
-          (cols.length + 1)
-        : "INSERT INTO " +
-          table +
-          " (" +
-          cols.join(",") +
-          ",is_sample) VALUES (" +
-          params.join(",") +
-          `,${sampleData})`;
-      const row = (
-        await c.query(sql + " RETURNING *", id ? [...args, id] : args)
-      ).rows[0];
+      const where = { id: id ?? "", is_sample: sampleData };
+      const common = { name: values.name, is_active: values.is_active };
+      const required = { ...common, code: values.code! };
+      const route = { ...required, road_class: values.road_class };
+      const region = { ...required, office_id: values.office_id };
+      const org = {
+        ...common,
+        code: values.code,
+        tax_code: values.tax_code,
+        address: values.address,
+      };
+      const row = await (kind === "routes"
+        ? id
+          ? c.orm.routes.update({ where, data: route })
+          : c.orm.routes.create({ data: { ...route, is_sample: sampleData } })
+        : kind === "jurisdictions"
+          ? id
+            ? c.orm.jurisdictions.update({ where, data: region })
+            : c.orm.jurisdictions.create({
+                data: { ...region, is_sample: sampleData },
+              })
+          : kind === "organizations"
+            ? id
+              ? c.orm.organizations.update({ where, data: org })
+              : c.orm.organizations.create({
+                  data: { ...org, is_sample: sampleData },
+                })
+            : id
+              ? c.orm.issuing_authorities.update({ where, data: required })
+              : c.orm.issuing_authorities.create({
+                  data: { ...required, is_sample: sampleData },
+                }));
       await audit(c, u, kind, row.id, id ? "UPDATE" : "CREATE", before, row);
       return camel<Entry>(row);
     });

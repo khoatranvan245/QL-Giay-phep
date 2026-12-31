@@ -1,5 +1,7 @@
+import { prisma } from "@/lib/prisma";
+import { roles as roleOrder, type RoleCode } from "@/types/session";
 import { sampleData } from "@/lib/data-mode";
-import { db, transaction } from "@/lib/db";
+import { transaction } from "@/lib/db";
 import { ApiError } from "@/lib/http";
 import { audit } from "@/lib/audit";
 import type { Session, Office, Matrix, Page, LogEntry } from "@/types/session";
@@ -39,14 +41,25 @@ export function paging(q: URLSearchParams) {
 }
 const officeCols =
   'id,code,name,is_active AS "isActive",is_sample AS "isSample"';
-export async function offices() {
-  return (
-    await db().query<Office>(
-      `SELECT ` +
-        officeCols +
-        ` FROM offices WHERE is_sample = ${sampleData} ORDER BY code`,
-    )
-  ).rows;
+export async function offices(): Promise<Office[]> {
+  const rows = await prisma().offices.findMany({
+    where: { is_sample: sampleData },
+    orderBy: { code: "asc" },
+    select: {
+      id: true,
+      code: true,
+      name: true,
+      is_sample: true,
+      is_active: true,
+    },
+  });
+  return rows.map(({ id, code, name, is_active, is_sample }) => ({
+    id,
+    code,
+    name,
+    isActive: is_active,
+    isSample: is_sample,
+  }));
 }
 export async function saveOffice(actor: Session, b: Body, id?: string) {
   checkFields(b, id ? ["name", "isActive"] : ["code", "name"]);
@@ -68,13 +81,16 @@ export async function saveOffice(actor: Session, b: Body, id?: string) {
           ).rowCount
         )
           throw new ApiError(409, "Mã Văn phòng đã tồn tại.");
-        const {
-          rows: [office],
-        } = await c.query<Office>(
-          `INSERT INTO offices(code,name,is_sample) VALUES($1,$2,${sampleData}) RETURNING ` +
-            officeCols,
-          [code, text(b.name, 150, 2)],
-        );
+        const row = await c.orm.offices.create({
+          data: { code, name: text(b.name, 150, 2), is_sample: sampleData },
+        });
+        const office = {
+          id: row.id,
+          code: row.code,
+          name: row.name,
+          isActive: row.is_active,
+          isSample: row.is_sample,
+        };
         await audit(c, actor, "office", office.id, "CREATE", null, office);
         return office;
       }
@@ -91,24 +107,26 @@ export async function saveOffice(actor: Session, b: Body, id?: string) {
         b.isActive === undefined ? before.isActive : active(b.isActive);
       if (
         !enabled &&
-        (await c.query("SELECT 1 FROM user_offices WHERE office_id=$1", [id]))
-          .rowCount
+        (await c.orm.user_offices.count({ where: { office_id: id } }))
       )
         throw new ApiError(
           409,
           "Cần chuyển các tài khoản được phân công trước khi ngừng Văn phòng.",
         );
-      const {
-        rows: [office],
-      } = await c.query<Office>(
-        "UPDATE offices SET name=$2,is_active=$3 WHERE id=$1 RETURNING " +
-          officeCols,
-        [
-          id,
-          b.name === undefined ? before.name : text(b.name, 150, 2),
-          enabled,
-        ],
-      );
+      const row = await c.orm.offices.update({
+        where: { id },
+        data: {
+          name: b.name === undefined ? before.name : text(b.name, 150, 2),
+          is_active: enabled,
+        },
+      });
+      const office = {
+        id: row.id,
+        code: row.code,
+        name: row.name,
+        isActive: row.is_active,
+        isSample: row.is_sample,
+      };
       await audit(c, actor, "office", id, "UPDATE", before, office);
       return office;
     });
@@ -119,34 +137,51 @@ export async function saveOffice(actor: Session, b: Body, id?: string) {
   }
 }
 export async function matrix(): Promise<Matrix> {
+  const orm = prisma();
   const [roles, permissions, grants] = await Promise.all([
-    db().query(
-      `SELECT code,name,is_office_scoped AS "isOfficeScoped" FROM roles ORDER BY array_position(ARRAY['QUAN_TRI','PHONG_QL_TCGT','PHONG_QLBT','VAN_PHONG'],code)`,
-    ),
-    db().query("SELECT code,description FROM permissions ORDER BY code"),
-    db().query(
-      'SELECT role_code AS "roleCode",permission_code AS "permissionCode" FROM role_permissions',
-    ),
+    orm.roles.findMany(),
+    orm.permissions.findMany({ orderBy: { code: "asc" } }),
+    orm.role_permissions.findMany(),
   ]);
+  const rank = (code: string) => roleOrder.indexOf(code as RoleCode);
   return {
-    roles: roles.rows,
-    permissions: permissions.rows,
-    grants: grants.rows,
+    roles: roles
+      .sort((a, b) => rank(a.code) - rank(b.code))
+      .map((r) => ({
+        code: r.code as RoleCode,
+        name: r.name,
+        isOfficeScoped: r.is_office_scoped,
+      })),
+    permissions,
+    grants: grants.map((g) => ({
+      roleCode: g.role_code as RoleCode,
+      permissionCode: g.permission_code,
+    })),
   };
 }
 export async function logs(q: URLSearchParams): Promise<Page<LogEntry>> {
   const { page, pageSize, offset } = paging(q);
-  const entity = q.get("entity") || null;
-  const {
-    rows: [n],
-  } = await db().query(
-    "SELECT count(*)::int AS total FROM audit_logs WHERE ($1::text IS NULL OR entity=$1)",
-    [entity],
-  );
-  const result = await db().query<LogEntry>(
-    `SELECT id,at,entity,entity_id AS "entityId",action,before,after,username,ip FROM audit_logs
- WHERE ($1::text IS NULL OR entity=$1) ORDER BY id DESC LIMIT $2 OFFSET $3`,
-    [entity, pageSize, offset],
-  );
-  return { items: result.rows, total: n.total, page, pageSize };
+  const where = { entity: q.get("entity") || undefined };
+  const orm = prisma();
+  const [total, rows] = await Promise.all([
+    orm.audit_logs.count({ where }),
+    orm.audit_logs.findMany({
+      where,
+      take: pageSize,
+      skip: offset,
+      orderBy: { id: "desc" },
+      omit: { user_id: true },
+    }),
+  ]);
+  return {
+    items: rows.map(({ id, at, entity_id, ...rest }) => ({
+      ...rest,
+      id: String(id),
+      at: at.toISOString(),
+      entityId: entity_id,
+    })),
+    total,
+    page,
+    pageSize,
+  };
 }

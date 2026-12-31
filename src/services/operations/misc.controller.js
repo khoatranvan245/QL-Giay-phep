@@ -43,19 +43,33 @@ export class MiscController {
   }
 
   async info() {
-    const r = await this.db.one(
-      `SELECT (EXISTS (SELECT 1 FROM permits WHERE is_sample) OR EXISTS (SELECT 1 FROM users WHERE is_sample)) AS sample, (SELECT count(*) FROM permits WHERE NOT is_sample)::int AS real_permits`,
-    );
-    return { hasSampleData: r.sample, hasRealPermits: r.real_permits > 0 };
+    const { permits, users } = this.db.orm;
+    const sample =
+      (await permits.findFirst({
+        where: { is_sample: true },
+        select: { id: true },
+      })) ??
+      (await users.findFirst({
+        where: { is_sample: true },
+        select: { id: true },
+      }));
+    return {
+      hasSampleData: !!sample,
+      hasRealPermits: !!(await permits.findFirst({
+        where: { is_sample: false },
+        select: { id: true },
+      })),
+    };
   }
 
   async status() {
     const [db] = await this.db.query(
       `SELECT pg_database_size(current_database())::bigint AS bytes, (SELECT count(*) FROM permits WHERE voided_at IS NULL)::int AS permits, (SELECT count(*) FROM users WHERE is_active)::int AS users`,
     );
-    const al = await this.db.one(
-      `SELECT thresholds FROM alert_settings WHERE id = 1`,
-    );
+    const al = await this.db.orm.alert_settings.findUniqueOrThrow({
+      where: { id: 1 },
+      select: { thresholds: true },
+    });
     return {
       backup: readBackupStatus(),
       emailEnabled: this.notif.enabled,
@@ -68,10 +82,15 @@ export class MiscController {
   }
 
   async notifications() {
-    const log = await this.db.query(
-      `SELECT id, at, kind, recipient, subject, items, status, error FROM notification_log ORDER BY id DESC LIMIT 100`,
-    );
-    return { emailEnabled: this.notif.enabled, log: log.map(modUtil.camelRow) };
+    const log = await this.db.orm.notification_log.findMany({
+      orderBy: { id: "desc" },
+      take: 100,
+      omit: { user_id: true },
+    });
+    return {
+      emailEnabled: this.notif.enabled,
+      log: log.map((row) => modUtil.camelRow({ ...row, id: String(row.id) })),
+    };
   }
   /** Chạy thử gửi thông báo ngay (quản trị kiểm tra cấu hình SMTP). */
 

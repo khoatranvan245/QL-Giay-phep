@@ -1,5 +1,5 @@
 import { sampleData } from "@/lib/data-mode";
-import type { PoolClient } from "pg";
+import type { Database } from "@/lib/db";
 import type { User } from "@/types/session";
 import { events, terminal, type Permit } from "@/types/permit";
 import { audit } from "@/lib/audit";
@@ -23,7 +23,7 @@ function verifyVersion(p: Permit, b: Body, required = false) {
       "Hồ sơ đã thay đổi. Đóng và mở lại hồ sơ để xem bản mới.",
     );
 }
-async function lock(c: PoolClient, id: string, u: User) {
+async function lock(c: Database, id: string, u: User) {
   await c.query(
     `SELECT id FROM permits WHERE id=$1 AND is_sample = ${sampleData} FOR UPDATE`,
     [uuid(id)],
@@ -47,7 +47,7 @@ const locked = [
   "endDate",
   "conditions",
 ] as const;
-async function fields(c: PoolClient, u: User, b: Body, p?: Permit) {
+async function fields(c: Database, u: User, b: Body, p?: Permit) {
   checkFields(b, [
     ...locked,
     "officeId",
@@ -111,8 +111,48 @@ async function fields(c: PoolClient, u: User, b: Body, p?: Permit) {
   }
   return d;
 }
-function column(key: string) {
-  return key.replace(/[A-Z]/g, (ch) => "_" + ch.toLowerCase());
+type PermitFields = Awaited<ReturnType<typeof fields>>;
+function permitData(d: PermitFields) {
+  return {
+    permit_no: d.permitNo,
+    issue_date: new Date(d.issueDate),
+    authority_id: d.authorityId,
+    issuer_type: d.issuerType,
+    organization_id: d.organizationId,
+    work_name: d.workName,
+    content: d.content,
+    route_id: d.routeId,
+    km_start_m: d.kmStartM,
+    km_end_m: d.kmEndM,
+    jurisdiction_id: d.jurisdictionId,
+    office_id: d.officeId,
+    start_date: new Date(d.startDate),
+    end_date: new Date(d.endDate),
+    conditions: d.conditions,
+  };
+}
+// Both Excel and the form use the PostgreSQL sequence and the same field mapping.
+export async function createPermitRow(
+  c: Database,
+  d: PermitFields,
+  userId: string,
+  confirmed: boolean,
+) {
+  const [{ code }] = await c.orm.$queryRaw<
+    { code: string }[]
+  >`SELECT 'GP-' || to_char(now() AT TIME ZONE 'Asia/Ho_Chi_Minh','YYYY') || '-' || lpad(nextval('permit_code_seq')::text,6,'0') AS code`;
+  return c.orm.permits.create({
+    data: {
+      ...permitData(d),
+      code,
+      is_sample: sampleData,
+      created_by: userId,
+      updated_by: userId,
+      confirmed_at: confirmed ? new Date() : null,
+      confirmed_by: confirmed ? userId : null,
+    },
+    select: { id: true, code: true },
+  });
 }
 export async function savePermit(u: User, b: Body, id?: string) {
   try {
@@ -122,19 +162,7 @@ export async function savePermit(u: User, b: Body, id?: string) {
       const d = await fields(c, u, b, p);
       if (!p) {
         const confirm = u.permissions.includes("permit.confirm");
-        const cols = Object.keys(d).map(column),
-          args = Object.values(d);
-        const row = (
-          await c.query(
-            `INSERT INTO permits(code,is_sample,created_by,updated_by,confirmed_at,confirmed_by,` +
-              cols.join(",") +
-              `)
- VALUES ('GP-'||to_char(now() AT TIME ZONE 'Asia/Ho_Chi_Minh','YYYY')||'-'||lpad(nextval('permit_code_seq')::text,6,'0'),${sampleData},$1,$1,CASE WHEN $2 THEN now() END,CASE WHEN $2 THEN $1::uuid END,` +
-              args.map((_, i) => "$" + (i + 3)).join(",") +
-              ") RETURNING id,code",
-            [u.id, confirm, ...args],
-          )
-        ).rows[0];
+        const row = await createPermitRow(c, d, u.id, confirm);
         await audit(c, u, "permit", row.id, "CREATE", null, {
           ...d,
           code: row.code,
@@ -165,15 +193,21 @@ export async function savePermit(u: User, b: Body, id?: string) {
         (k) => next[k] !== p[k],
       );
       if (keys.length) {
-        const changes = keys.map((k, i) => column(k) + "=$" + (i + 3));
-        if (keys.some((k) => k.startsWith("progress")))
-          changes.push("progress_updated_at=clock_timestamp()");
-        await c.query(
-          "UPDATE permits SET version=version+1,updated_at=clock_timestamp(),updated_by=$2," +
-            changes.join(",") +
-            " WHERE id=$1",
-          [p.id, u.id, ...keys.map((k) => next[k])],
-        );
+        await c.orm.permits.update({
+          where: { id: p.id },
+          data: {
+            ...permitData(d),
+            progress_percent: next.progressPercent,
+            progress_note: next.progressNote,
+            progress_updated_at: keys.some((k) => k.startsWith("progress"))
+              ? new Date()
+              : undefined,
+            version: { increment: 1 },
+            updated_at: new Date(),
+            updated_by: u.id,
+          },
+          select: { id: true },
+        });
         const diff = (v: typeof next) =>
           Object.fromEntries(keys.map((k) => [k, v[k]]));
         await audit(c, u, "permit", p.id, "UPDATE", diff(p), diff(next));
@@ -219,22 +253,30 @@ function changeData(p: Permit, b: Body, proposal: boolean) {
   return { type, note, docNo, docDate, newEndDate };
 }
 async function record(
-  c: PoolClient,
+  c: Database,
   p: Permit,
   u: User,
   b: Body,
   proposal = false,
 ) {
   const d = changeData(p, b, proposal);
-  const q = proposal
-    ? "permit_requests(permit_id,request_type"
-    : "permit_events(permit_id,event_type";
-  const result = await c.query(
-    "INSERT INTO " +
-      q +
-      ",doc_no,doc_date,new_end_date,note,created_by,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,clock_timestamp()) RETURNING id",
-    [p.id, d.type, d.docNo, d.docDate, d.newEndDate, d.note, u.id],
-  );
+  const data = {
+    permit_id: p.id,
+    doc_no: d.docNo,
+    doc_date: d.docDate ? new Date(d.docDate) : null,
+    new_end_date: d.newEndDate ? new Date(d.newEndDate) : null,
+    note: d.note,
+    created_by: u.id,
+  };
+  const result = proposal
+    ? await c.orm.permit_requests.create({
+        data: { ...data, request_type: d.type },
+        select: { id: true },
+      })
+    : await c.orm.permit_events.create({
+        data: { ...data, event_type: d.type },
+        select: { id: true },
+      });
   if (!proposal)
     await c.query(
       "UPDATE permits SET version=version+1,updated_by=$2,updated_at=clock_timestamp() WHERE id=$1",
@@ -247,7 +289,7 @@ async function record(
     p.id,
     proposal ? "REQUEST_CREATE" : "EVENT_" + d.type,
     null,
-    proposal ? { ...d, requestId: result.rows[0].id } : d,
+    proposal ? { ...d, requestId: result.id } : d,
   );
 }
 export async function change(
@@ -262,23 +304,43 @@ export async function change(
       verifyVersion(p, b);
       if (mode === "confirm") {
         if (p.confirmed) throw new ApiError(409, "Hồ sơ đã được xác nhận.");
-        await c.query(
-          "UPDATE permits SET confirmed_at=clock_timestamp(),confirmed_by=$2,updated_at=clock_timestamp(),updated_by=$2,version=version+1 WHERE id=$1",
-          [id, u.id],
-        );
+        await c.orm.permits.update({
+          where: { id },
+          data: {
+            confirmed_at: new Date(),
+            confirmed_by: u.id,
+            updated_at: new Date(),
+            updated_by: u.id,
+            version: { increment: 1 },
+          },
+          select: { id: true },
+        });
         await audit(c, u, "permit", id, "CONFIRM");
       } else if (mode === "void") {
         const reason = text(b.reason, 1000);
         if (p.inspectionsCount)
           throw new ApiError(400, "Đã có đợt kiểm tra. Không thể hủy hồ sơ.");
-        await c.query(
-          "UPDATE permits SET voided_at=clock_timestamp(),voided_by=$2,void_reason=$3,updated_at=clock_timestamp(),updated_by=$2,version=version+1 WHERE id=$1",
-          [id, u.id, reason],
-        );
-        await c.query(
-          "UPDATE permit_requests SET status='TU_CHOI',handled_by=$2,handled_at=clock_timestamp(),response='Giấy phép đã bị hủy' WHERE permit_id=$1 AND status='CHO_XU_LY'",
-          [id, u.id],
-        );
+        await c.orm.permits.update({
+          where: { id },
+          data: {
+            voided_at: new Date(),
+            voided_by: u.id,
+            void_reason: reason,
+            updated_at: new Date(),
+            updated_by: u.id,
+            version: { increment: 1 },
+          },
+          select: { id: true },
+        });
+        await c.orm.permit_requests.updateMany({
+          where: { permit_id: id, status: "CHO_XU_LY" },
+          data: {
+            status: "TU_CHOI",
+            handled_by: u.id,
+            handled_at: new Date(),
+            response: "Giấy phép đã bị hủy",
+          },
+        });
         await audit(c, u, "permit", id, "VOID", null, { reason });
       } else await record(c, p, u, b, mode === "requests");
       return detail(c, id);
@@ -292,11 +354,10 @@ export async function change(
 export async function decide(rid: string, approve: boolean, u: User, b: Body) {
   return transaction(async (c) => {
     // Every writer locks the permit before its proposals, including simultaneous void and approval.
-    const ref = (
-      await c.query("SELECT permit_id FROM permit_requests WHERE id=$1", [
-        uuid(rid),
-      ])
-    ).rows[0];
+    const ref = await c.orm.permit_requests.findUnique({
+      where: { id: uuid(rid) },
+      select: { permit_id: true },
+    });
     if (!ref) throw new ApiError(404, "Không tìm thấy đề xuất.");
     const p = await lock(c, ref.permit_id, u);
     const r = (
@@ -316,10 +377,16 @@ export async function decide(rid: string, approve: boolean, u: User, b: Body) {
         docDate: b.docDate || r.doc_date,
         note: optional(b.note, 2000) ?? r.note,
       });
-    await c.query(
-      "UPDATE permit_requests SET handled_at=clock_timestamp(),handled_by=$2,status=$3,response=$4 WHERE id=$1",
-      [rid, u.id, approve ? "DA_DUYET" : "TU_CHOI", response],
-    );
+    await c.orm.permit_requests.update({
+      where: { id: rid },
+      data: {
+        handled_at: new Date(),
+        handled_by: u.id,
+        status: approve ? "DA_DUYET" : "TU_CHOI",
+        response,
+      },
+      select: { id: true },
+    });
     await audit(
       c,
       u,
