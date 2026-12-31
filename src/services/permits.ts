@@ -1,3 +1,4 @@
+import { sampleData } from "@/lib/data-mode";
 import type { PoolClient } from "pg";
 import type { User } from "@/types/session";
 import { events, terminal, type Permit } from "@/types/permit";
@@ -23,9 +24,10 @@ function verifyVersion(p: Permit, b: Body, required = false) {
     );
 }
 async function lock(c: PoolClient, id: string, u: User) {
-  await c.query("SELECT id FROM permits WHERE id=$1 AND is_sample FOR UPDATE", [
-    uuid(id),
-  ]);
+  await c.query(
+    `SELECT id FROM permits WHERE id=$1 AND is_sample = ${sampleData} FOR UPDATE`,
+    [uuid(id)],
+  );
   const p = await permit(c, id);
   checkOffice(u, p.officeId);
   if (p.status === "DA_HUY") throw new ApiError(409, "Giấy phép đã hủy.");
@@ -96,7 +98,7 @@ async function fields(c: PoolClient, u: User, b: Body, p?: Permit) {
     const result = await c.query(
       "SELECT id FROM " +
         table +
-        " WHERE is_active AND is_sample AND id=$1" +
+        ` WHERE is_active AND is_sample = ${sampleData} AND id=$1` +
         (geo ? " AND (office_id IS NULL OR office_id=$2)" : "") +
         " FOR SHARE",
       geo ? [d[key], d.officeId] : [d[key]],
@@ -127,7 +129,7 @@ export async function savePermit(u: User, b: Body, id?: string) {
             `INSERT INTO permits(code,is_sample,created_by,updated_by,confirmed_at,confirmed_by,` +
               cols.join(",") +
               `)
- VALUES ('GP-'||to_char(now() AT TIME ZONE 'Asia/Ho_Chi_Minh','YYYY')||'-'||lpad(nextval('permit_code_seq')::text,6,'0'),true,$1,$1,CASE WHEN $2 THEN now() END,CASE WHEN $2 THEN $1::uuid END,` +
+ VALUES ('GP-'||to_char(now() AT TIME ZONE 'Asia/Ho_Chi_Minh','YYYY')||'-'||lpad(nextval('permit_code_seq')::text,6,'0'),${sampleData},$1,$1,CASE WHEN $2 THEN now() END,CASE WHEN $2 THEN $1::uuid END,` +
               args.map((_, i) => "$" + (i + 3)).join(",") +
               ") RETURNING id,code",
             [u.id, confirm, ...args],
@@ -137,7 +139,7 @@ export async function savePermit(u: User, b: Body, id?: string) {
           ...d,
           code: row.code,
           confirmed: confirm,
-          isSample: true,
+          isSample: sampleData,
         });
         return detail(c, row.id);
       }

@@ -1,3 +1,4 @@
+import { sampleData } from "@/lib/data-mode";
 import type { Session, User } from "@/types/session";
 import { SignJWT, jwtVerify } from "jose";
 import { redirect } from "next/navigation";
@@ -38,13 +39,13 @@ export async function session(): Promise<Session | null> {
     return null;
   const { sub, sid, version } = result.payload;
   const { rows } = await db().query<User>(
-    `SELECT u.id,u.username,u.email,u.phone,u.role_code AS "roleCode",u.must_change_password AS "mustChangePassword",
+    `SELECT u.is_sample AS "isSample",u.id,u.username,u.email,u.phone,u.role_code AS "roleCode",u.must_change_password AS "mustChangePassword",
        r.is_office_scoped AS "isOfficeScoped",
        ARRAY(SELECT o.id FROM offices o JOIN user_offices a ON a.office_id=o.id 
-         WHERE a.user_id=u.id AND o.is_active AND o.is_sample ORDER BY o.code) AS "officeIds",u.full_name AS "fullName",r.name AS "roleName",
+         WHERE a.user_id=u.id AND o.is_active AND o.is_sample = ${sampleData} ORDER BY o.code) AS "officeIds",u.full_name AS "fullName",r.name AS "roleName",
        ARRAY(SELECT permission_code FROM role_permissions WHERE role_code=u.role_code) AS permissions
        FROM users u JOIN roles r ON r.code=u.role_code JOIN user_sessions s ON s.user_id=u.id
-       WHERE u.id=$1 AND s.id=$2 AND u.token_version=$3 AND u.is_sample AND u.is_active
+       WHERE u.id=$1 AND s.id=$2 AND u.token_version=$3 AND u.is_sample = ${sampleData} AND u.is_active
          
          AND (u.locked_until IS NULL OR u.locked_until<=now()) AND s.revoked_at IS NULL AND s.expires_at>now()`,
     [sub, sid, version],

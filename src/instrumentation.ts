@@ -12,9 +12,9 @@ export async function register() {
     !isDemoDatabase(databaseUrl(process.env.DATABASE_URL))
   )
     return;
-  const { refreshLocal } = await import("./services/operations/runtime.js");
+  const { refreshAlerts } = await import("./services/operations/runtime.js");
   const tick = () =>
-    refreshLocal().catch(() =>
+    refreshAlerts().catch(() =>
       console.error("Không cập nhật được cảnh báo cục bộ."),
     );
   setInterval(tick, 300000).unref();

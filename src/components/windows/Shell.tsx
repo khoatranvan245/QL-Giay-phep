@@ -145,7 +145,7 @@ export default function Shell({
     : menu.filter((item) => !item.perm || user.permissions.includes(item.perm));
   return (
     <UserContext.Provider value={user}>
-      {!user.mustChangePassword && (
+      {user.isSample && !user.mustChangePassword && (
         <div className="sample-banner" role="status">
           Hệ thống đang chứa DỮ LIỆU MẪU (gắn nhãn [MẪU]) phục vụ chạy thử.
           Không dùng cho công việc chính thức.

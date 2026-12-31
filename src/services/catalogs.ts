@@ -1,3 +1,4 @@
+import { sampleData } from "@/lib/data-mode";
 import { db, transaction } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { ApiError } from "@/lib/http";
@@ -48,7 +49,7 @@ export async function entries(kind: Kind, q = new URLSearchParams()) {
     await db().query(
       "SELECT * FROM " +
         table +
-        " WHERE is_sample AND ($1 OR is_active) AND (name ILIKE $2 OR code ILIKE $2) ORDER BY " +
+        ` WHERE is_sample = ${sampleData} AND ($1 OR is_active) AND (name ILIKE $2 OR code ILIKE $2) ORDER BY ` +
         (kind === "routes" || kind === "jurisdictions" ? "code" : "name") +
         " LIMIT 1000",
       [q.get("all") === "true", "%" + (q.get("q") || "").trim() + "%"],
@@ -84,7 +85,7 @@ export async function saveEntry(kind: Kind, b: Body, u: User, id?: string) {
             await c.query(
               "SELECT * FROM " +
                 table +
-                " WHERE is_sample AND id=$1 FOR UPDATE",
+                ` WHERE is_sample = ${sampleData} AND id=$1 FOR UPDATE`,
               [uuid(id)],
             )
           ).rows[0]
@@ -114,7 +115,7 @@ export async function saveEntry(kind: Kind, b: Body, u: User, id?: string) {
           office !== before?.office_id &&
           !(
             await c.query(
-              "SELECT id FROM offices WHERE id=$1 AND is_active AND is_sample",
+              `SELECT id FROM offices WHERE id=$1 AND is_active AND is_sample = ${sampleData}`,
               [office],
             )
           ).rowCount
@@ -157,7 +158,7 @@ export async function saveEntry(kind: Kind, b: Body, u: User, id?: string) {
           table +
           " SET " +
           cols.map((col, i) => col + "=" + params[i]).join(",") +
-          " WHERE is_sample AND id=$" +
+          ` WHERE is_sample = ${sampleData} AND id=$` +
           (cols.length + 1)
         : "INSERT INTO " +
           table +
@@ -165,7 +166,7 @@ export async function saveEntry(kind: Kind, b: Body, u: User, id?: string) {
           cols.join(",") +
           ",is_sample) VALUES (" +
           params.join(",") +
-          ",true)";
+          `,${sampleData})`;
       const row = (
         await c.query(sql + " RETURNING *", id ? [...args, id] : args)
       ).rows[0];

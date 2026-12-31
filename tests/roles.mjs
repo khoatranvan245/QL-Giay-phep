@@ -20,6 +20,7 @@ import { dir, owner } from "../scripts/local.mjs";
 import { migrateDirect } from "../scripts/migrate.mjs";
 import { seed } from "../scripts/seed.mjs";
 
+const real = process.argv.includes("--real");
 const dbName = "gp_roles_test_" + randomBytes(8).toString("hex");
 const port = 3199,
   root = "http://127.0.0.1:" + port;
@@ -218,7 +219,17 @@ async function run() {
     "OK: create, edit, deactivate, reset password, audit and session revocation",
   );
   await checkPermits({ a, b, q, v, v2, units, p, permit, central, dbName });
-  const insp = await checkOperations({ a, q, v, v2, b, p, units });
+  const insp = await checkOperations({ a, q, v, v2, b, p, units, real });
+  assert.equal((await fetch(root + "/cron/refresh")).status, 401);
+  for (let i = 0; i < 2; i++)
+    assert.equal(
+      (
+        await fetch(root + "/cron/refresh", {
+          headers: { authorization: "Bearer test-cron-" + dbName },
+        })
+      ).status,
+      200,
+    );
   await browserCheck(insp);
   console.log("Passed", requests, "HTTP assertions on test data");
 }
@@ -427,6 +438,19 @@ try {
     assert.equal((await db.query("SELECT 1 FROM users")).rowCount, 0);
     await seed(db, temp);
     await seed(db, temp);
+    if (real) {
+      for (const table of [
+        "users",
+        "permits",
+        "offices",
+        "routes",
+        "jurisdictions",
+        "organizations",
+        "issuing_authorities",
+        "inspections",
+      ])
+        await db.query("UPDATE " + table + " SET is_sample=false");
+    }
   } finally {
     await db.end();
   }
@@ -454,6 +478,10 @@ try {
         ...process.env,
         NODE_ENV: "production",
         GP_TEST: "1",
+        GP_TEST_REAL: real ? "1" : "0",
+        CRON_SECRET: "test-cron-" + dbName,
+        SUPABASE_SECRET_KEY: "",
+        SUPABASE_URL: "",
         GP_EMAIL_ENABLED: "false",
         STORAGE_DIR: join(temp, "files"),
         APP_URL: root,

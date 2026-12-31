@@ -36,20 +36,20 @@ test("Remote PostgreSQL verifies TLS and prevents connection overrides", () => {
   assert.throws(() => postgresOptions(demo + "?host=other"));
 });
 
-test("Migration cannot fall back to runtime credentials or transaction pooler", () => {
-  assert.throws(() => postgresOptions("", true), /DIRECT_DATABASE_URL/);
-  assert.throws(() => postgresOptions(remote, true), /5432/);
+test("Migration derives a session connection only for Supabase shared poolers", () => {
+  const pool =
+    "postgresql://postgres.project@aws-1-test.pooler.supabase.com:6543/postgres";
   assert.equal(
-    postgresOptions(remote.replace("6543", "5432"), true).ssl
-      .rejectUnauthorized,
-    true,
+    new URL(postgresOptions(pool, true).connectionString).port,
+    "5432",
   );
-  const result = spawnSync(process.execPath, ["scripts/migrate.mjs"], {
-    encoding: "utf8",
-    env: { ...process.env, DATABASE_URL: demo, DIRECT_DATABASE_URL: "" },
-  });
-  assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /DIRECT_DATABASE_URL/);
+  assert.equal(new URL(postgresOptions(pool).connectionString).port, "6543");
+  assert.throws(() => postgresOptions("", true), /DATABASE_URL/);
+  assert.throws(
+    () => postgresOptions(remote.replace("gp_web", "postgres"), true),
+    /5432/,
+  );
+  assert.throws(() => postgresOptions(demo, true), /quản trị/);
 });
 
 test("Connection pool limits can be configured", () => {
@@ -74,7 +74,6 @@ test("External database predev runs without local tools, migration or network", 
       JWT_SECRET: "x".repeat(32),
       PG_BIN: "not-installed",
       GP_LOCAL_AUTOSTART: "true",
-      DIRECT_DATABASE_URL: "",
     },
   });
   assert.equal(result.status, 0, result.stderr);

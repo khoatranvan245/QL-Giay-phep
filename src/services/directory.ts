@@ -1,3 +1,4 @@
+import { sampleData } from "@/lib/data-mode";
 import { db, transaction } from "@/lib/db";
 import { ApiError } from "@/lib/http";
 import { audit } from "@/lib/audit";
@@ -41,7 +42,9 @@ const officeCols =
 export async function offices() {
   return (
     await db().query<Office>(
-      `SELECT ` + officeCols + ` FROM offices WHERE is_sample ORDER BY code`,
+      `SELECT ` +
+        officeCols +
+        ` FROM offices WHERE is_sample = ${sampleData} ORDER BY code`,
     )
   ).rows;
 }
@@ -68,7 +71,7 @@ export async function saveOffice(actor: Session, b: Body, id?: string) {
         const {
           rows: [office],
         } = await c.query<Office>(
-          "INSERT INTO offices(code,name,is_sample) VALUES($1,$2,true) RETURNING " +
+          `INSERT INTO offices(code,name,is_sample) VALUES($1,$2,${sampleData}) RETURNING ` +
             officeCols,
           [code, text(b.name, 150, 2)],
         );
@@ -80,7 +83,7 @@ export async function saveOffice(actor: Session, b: Body, id?: string) {
       } = await c.query<Office>(
         "SELECT " +
           officeCols +
-          " FROM offices WHERE id=$1 AND is_sample FOR UPDATE",
+          ` FROM offices WHERE id=$1 AND is_sample = ${sampleData} FOR UPDATE`,
         [uuid(id)],
       );
       if (!before) throw new ApiError(404, "Không tìm thấy Văn phòng.");

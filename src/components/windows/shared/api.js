@@ -46,19 +46,56 @@ async function s(e) {
   return i;
 }
 let r = (e) => (e ? new Date(e).toLocaleString("vi-VN") : "");
-async function o(e, t) {
-  let a = arguments.length > 2 && void 0 !== arguments[2] ? arguments[2] : {},
-    s = new URLSearchParams(a).toString(),
-    r = await fetch("/api" + e + (s ? (e.includes("?") ? "&" : "?") + s : ""), {
+async function uploadFile(path, options) {
+  const file = options.body;
+  if (file.size > 20 * 1024 * 1024) throw new n(413, "Tệp vượt quá 20 MiB");
+  if (file.size > 4 * 1024 * 1024) {
+    const prep = await fetch("/uploads/prepare", {
       method: "POST",
       credentials: "same-origin",
       headers: {
-        "Content-Type": t.type || "application/octet-stream",
+        "Content-Type": "application/json",
         "X-Requested-With": "XMLHttpRequest",
-        "X-File-Name": encodeURIComponent(t.name),
       },
-      body: t,
-    }),
+      body: JSON.stringify({ path: path.split("?")[0], size: file.size }),
+    });
+    const info = await prep.json();
+    if (!prep.ok)
+      throw new n(prep.status, info.message || "Không thể chuẩn bị tải tệp");
+    if (!info.local) {
+      const sent = await fetch(info.url, {
+        method: "PUT",
+        credentials: "omit",
+        headers: {
+          "Content-Type": "application/octet-stream",
+          "x-upsert": "false",
+        },
+        body: file,
+      });
+      if (!sent.ok)
+        throw new n(sent.status, "Không thể chuyển tệp lên Storage");
+      options.headers["X-Staged-Id"] = info.id;
+      options.body = "{}";
+    }
+  }
+  return fetch(path, options);
+}
+async function o(e, t) {
+  let a = arguments.length > 2 && void 0 !== arguments[2] ? arguments[2] : {},
+    s = new URLSearchParams(a).toString(),
+    r = await uploadFile(
+      "/api" + e + (s ? (e.includes("?") ? "&" : "?") + s : ""),
+      {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": t.type || "application/octet-stream",
+          "X-Requested-With": "XMLHttpRequest",
+          "X-File-Name": encodeURIComponent(t.name),
+        },
+        body: t,
+      },
+    ),
     o = null;
   try {
     o = await r.json();
@@ -76,7 +113,7 @@ async function o(e, t) {
 }
 async function i(e, t) {
   var a, s;
-  let r = await fetch("/api" + e, {
+  let r = await uploadFile("/api" + e, {
     method: "POST",
     credentials: "same-origin",
     headers: {

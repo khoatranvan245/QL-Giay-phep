@@ -6,6 +6,7 @@ export const roles = [
 ] as const;
 export type RoleCode = (typeof roles)[number];
 export type User = {
+  isSample?: boolean;
   id: string;
   username: string;
   fullName: string;

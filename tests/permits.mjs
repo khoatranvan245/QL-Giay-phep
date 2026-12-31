@@ -180,8 +180,8 @@ export async function checkPermits({
   const db = await owner(dbName);
   try {
     await db.query(
-      "INSERT INTO inspections(code,permit_id,office_id,inspect_date,is_sample) VALUES ('THU',$1,$2,current_date,true)",
-      [other.id, p.officeId],
+      "INSERT INTO inspections(code,permit_id,office_id,inspect_date,is_sample) VALUES ('THU',$1,$2,current_date,$3)",
+      [other.id, p.officeId, !process.argv.includes("--real")],
     );
   } finally {
     await db.end();

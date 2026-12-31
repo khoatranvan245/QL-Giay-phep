@@ -1,3 +1,4 @@
+import { readStaged } from "@/lib/staged-uploads";
 import { Readable } from "node:stream";
 import { requireUser } from "@/lib/session";
 import { ApiError, json, handleError, checkOrigin, input } from "@/lib/http";
@@ -6,11 +7,16 @@ import { StreamableFile } from "./bridge.js";
 import { runOperation } from "./runtime.js";
 import yauzl from "yauzl";
 
-async function binary(req, excel) {
+async function binary(req, excel, user) {
   checkOrigin(req);
   const limit = 20 * 1024 * 1024;
   if (!req.body || Number(req.headers.get("content-length")) > limit)
     throw new ApiError(413, "Tệp trống hoặc vượt quá 20 MiB.");
+  if (req.headers.has("x-staged-id")) {
+    const buffer = await readStaged(req.headers.get("x-staged-id"), user.id);
+    if (excel) await checkWorkbook(buffer);
+    return buffer;
+  }
   const chunks = [];
   let size = 0;
   for await (const chunk of req.body) {
@@ -76,7 +82,7 @@ export function endpoint(Controller, permission, mode, invoke) {
             ? await input(req)
             : mode === "empty"
               ? checkOrigin(req)
-              : await binary(req, mode === "excel");
+              : await binary(req, mode === "excel", user);
       const headers = new Headers({ "Cache-Control": "private, no-store" });
       const res = {
         set: (name, value) => {
@@ -95,7 +101,9 @@ export function endpoint(Controller, permission, mode, invoke) {
         return new Response(
           result.data instanceof Readable
             ? Readable.toWeb(result.data)
-            : result.data,
+            : Buffer.isBuffer(result.data)
+              ? Readable.toWeb(Readable.from([result.data]))
+              : result.data,
           { headers },
         );
       return json(result);

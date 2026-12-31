@@ -1,3 +1,4 @@
+import { sampleData } from "@/lib/data-mode";
 import type { PoolClient } from "pg";
 import { db, transaction } from "@/lib/db";
 import { ApiError } from "@/lib/http";
@@ -47,7 +48,7 @@ export function metres(v: unknown) {
 export async function counts() {
   return (
     await db().query<Count>(
-      'SELECT v.status,p.issuer_type AS "issuerType",count(*)::int AS n FROM permits p JOIN permit_status_v v ON v.id=p.id WHERE p.is_sample AND p.voided_at IS NULL GROUP BY 1,2',
+      `SELECT v.status,p.issuer_type AS "issuerType",count(*)::int AS n FROM permits p JOIN permit_status_v v ON v.id=p.id WHERE p.is_sample = ${sampleData} AND p.voided_at IS NULL GROUP BY 1,2`,
     )
   ).rows;
 }
@@ -71,7 +72,7 @@ async function pageOf<T>(
   return { page, pageSize, total, items: result.rows.map(camel<T>) };
 }
 export async function list(q = new URLSearchParams()) {
-  const where = ["p.is_sample"],
+  const where = [`p.is_sample = ${sampleData}`],
     args: unknown[] = [];
   function add(sql: string, v: unknown) {
     args.push(v);
@@ -140,7 +141,7 @@ export function requests(q: URLSearchParams, u: User) {
       ",p.permit_no,p.work_name,o.name AS organization_name,f.name AS office_name" +
       proposalJoin +
       ` JOIN permits p ON p.id=pr.permit_id JOIN offices f ON f.id=p.office_id JOIN organizations o ON o.id=p.organization_id
- WHERE p.is_sample AND pr.status=$1 AND ($2::uuid[] IS NULL OR p.office_id=ANY($2)) AND ($3::uuid IS NULL OR p.office_id=$3)`,
+ WHERE p.is_sample = ${sampleData} AND pr.status=$1 AND ($2::uuid[] IS NULL OR p.office_id=ANY($2)) AND ($3::uuid IS NULL OR p.office_id=$3)`,
     [
       status,
       u.isOfficeScoped ? u.officeIds : null,
@@ -150,8 +151,11 @@ export function requests(q: URLSearchParams, u: User) {
   );
 }
 export async function permit(c: PoolClient, id: string) {
-  const p = (await c.query(SELECT + " WHERE p.id=$1 AND p.is_sample", [id]))
-    .rows[0];
+  const p = (
+    await c.query(SELECT + ` WHERE p.id=$1 AND p.is_sample = ${sampleData}`, [
+      id,
+    ])
+  ).rows[0];
   if (!p) throw new ApiError(404, "Không tìm thấy giấy phép.");
   return camel<Permit>(p);
 }
@@ -166,7 +170,7 @@ export async function detail(c: PoolClient, id: string) {
     "SELECT f.id,f.kind,f.file_name,f.mime,f.size_bytes,f.uploaded_at,u.full_name AS uploaded_by_name FROM permit_files f LEFT JOIN users u ON u.id=f.uploaded_by WHERE f.permit_id=$1 ORDER BY f.uploaded_at DESC",
   );
   const inspections = await rows(
-    "SELECT id,code,inspect_date,status,inspectors FROM inspections WHERE permit_id=$1 AND is_sample ORDER BY inspect_date DESC",
+    `SELECT id,code,inspect_date,status,inspectors FROM inspections WHERE permit_id=$1 AND is_sample = ${sampleData} ORDER BY inspect_date DESC`,
   );
   const history = await rows(
     "SELECT id,at,action,username,before,after FROM audit_logs WHERE entity='permit' AND entity_id=$1 ORDER BY id DESC LIMIT 100",

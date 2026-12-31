@@ -31,10 +31,15 @@ export function isDemoDatabase(url) {
 }
 
 export function postgresOptions(value, direct = false) {
-  const url = databaseUrl(
-    value,
-    direct ? "DIRECT_DATABASE_URL" : "DATABASE_URL",
-  );
+  const url = databaseUrl(value);
+  if (direct && url.username.split(".")[0] === "gp_web")
+    throw Error("DATABASE_URL cần role quản trị để chạy migration");
+  if (
+    direct &&
+    url.port === "6543" &&
+    url.hostname.endsWith(".pooler.supabase.com")
+  )
+    url.port = "5432";
   if (direct && url.port === "6543")
     throw Error(
       "Migration cần kết nối trực tiếp hoặc Session pooler, cổng 5432",

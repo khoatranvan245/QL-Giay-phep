@@ -1,11 +1,10 @@
+import { sampleData } from "@/lib/data-mode";
 import { transaction } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { ApiError } from "@/lib/http";
 import { AlertsService } from "./alerts.service.js";
 import { NotificationsService } from "./notifications.service.js";
 import { FilesService } from "./files.service.js";
-import { unlink } from "node:fs/promises";
-import { join } from "node:path";
 
 // All steps of a request use the same PostgreSQL client, including audit and status updates.
 export async function runOperation(work, lock = false) {
@@ -14,19 +13,20 @@ export async function runOperation(work, lock = false) {
   const save = files.save.bind(files);
   files.save = async (...args) => {
     const f = await save(...args);
-    pending = join(files.root, f.storageKey);
+    pending = [f.storageKey, args[2]];
     return f;
   };
   try {
     return await transaction(async (c) => {
       if (lock) await c.query("SELECT pg_advisory_xact_lock(245785)");
       const mixed = await c.query(
-        `SELECT 1 FROM users WHERE NOT is_sample UNION ALL SELECT 1 FROM permits WHERE NOT is_sample UNION ALL SELECT 1 FROM inspections WHERE NOT is_sample UNION ALL SELECT 1 FROM offices WHERE NOT is_sample UNION ALL SELECT 1 FROM routes WHERE NOT is_sample UNION ALL SELECT 1 FROM organizations WHERE NOT is_sample UNION ALL SELECT 1 FROM issuing_authorities WHERE NOT is_sample UNION ALL SELECT 1 FROM jurisdictions WHERE NOT is_sample LIMIT 1`,
+        `SELECT 1 FROM users WHERE is_sample <> $1 UNION ALL SELECT 1 FROM permits WHERE is_sample <> $1 UNION ALL SELECT 1 FROM inspections WHERE is_sample <> $1 UNION ALL SELECT 1 FROM offices WHERE is_sample <> $1 UNION ALL SELECT 1 FROM routes WHERE is_sample <> $1 UNION ALL SELECT 1 FROM organizations WHERE is_sample <> $1 UNION ALL SELECT 1 FROM issuing_authorities WHERE is_sample <> $1 UNION ALL SELECT 1 FROM jurisdictions WHERE is_sample <> $1 LIMIT 1`,
+        [sampleData],
       );
       if (mixed.rowCount)
         throw new ApiError(
           409,
-          "Chỉ sử dụng chức năng này trên cơ sở dữ liệu mẫu.",
+          "Phát hiện dữ liệu khác môi trường. Kiểm tra cấu hình database.",
         );
       const db = {
         query: async (...args) => (await c.query(...args)).rows,
@@ -49,11 +49,14 @@ export async function runOperation(work, lock = false) {
       });
     });
   } catch (e) {
-    if (pending) await unlink(pending).catch(() => {});
+    if (pending)
+      await files
+        .remove(...pending)
+        .catch(() => console.error("Storage cleanup failed", pending[0]));
     throw e;
   }
 }
-export function refreshLocal() {
+export function refreshAlerts() {
   return runOperation(async ({ alerts, notif }) => {
     await alerts.refresh();
     if (notif.enabled && process.env.GP_DIGEST_ENABLED === "true")

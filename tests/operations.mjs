@@ -10,7 +10,10 @@ export async function checkOperations({ a, q, v, v2, b, p, units }) {
   });
   const permit = "permits/" + active.id;
   await v("system/status", 403);
-  assert.equal((await a("system/info")).hasSampleData, true);
+  assert.equal(
+    (await a("system/info")).hasSampleData,
+    !process.argv.includes("--real"),
+  );
   assert.equal((await a("system/status")).emailEnabled, false);
   assert.equal((await a("system/notifications")).log.length, 0);
   await a("system/notifications/run", 400, {});

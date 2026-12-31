@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import pg from "pg";
 import nextEnv from "@next/env";
@@ -26,9 +26,11 @@ export async function migrateDirect(value) {
 }
 
 if (import.meta.main) {
+  if (!process.env.DATABASE_URL && existsSync(".env.migration.local"))
+    process.loadEnvFile(".env.migration.local");
   nextEnv.loadEnvConfig(process.cwd(), process.env.NODE_ENV !== "production");
   try {
-    await migrateDirect(process.env.DIRECT_DATABASE_URL);
+    await migrateDirect(process.env.DATABASE_URL);
   } catch (error) {
     console.error(
       "Migration thất bại:",
@@ -39,44 +41,47 @@ if (import.meta.main) {
 }
 
 export async function migrate(db) {
+  await db.query("BEGIN");
   try {
-    await db.query("SELECT pg_advisory_lock(245782)");
-    await db.query(
-      "CREATE TABLE IF NOT EXISTS schema_migrations(name text PRIMARY KEY, sha256 text NOT NULL, applied_at timestamptz NOT NULL DEFAULT now())",
-    );
-    const applied = new Map(
-      (await db.query("SELECT name,sha256 FROM schema_migrations")).rows.map(
-        (r) => [r.name, r.sha256],
-      ),
-    );
-    const names = readdirSync(files)
-      .filter((n) => /^\d{3}_.+\.sql$/.test(n))
-      .sort();
-    if (names.length < 9 || [...applied.keys()].some((n) => !names.includes(n)))
-      throw Error("Missing migration");
-    for (const name of names) {
-      const sql = readFileSync(new URL(name, files), "utf8");
-      const hash = createHash("sha256").update(sql).digest("hex");
-      if (applied.has(name)) {
-        if (applied.get(name) !== hash)
-          throw Error("Migration đã thay đổi " + name);
-        continue;
-      }
-      await db.query("BEGIN");
-      try {
-        await db.query(sql);
-        await db.query(
-          "INSERT INTO schema_migrations(name,sha256) VALUES($1,$2)",
-          [name, hash],
-        );
-        await db.query("COMMIT");
-        console.log("Applied", name);
-      } catch (e) {
-        await db.query("ROLLBACK");
-        throw e;
-      }
+    await migrateInTransaction(db);
+    await db.query("COMMIT");
+  } catch (error) {
+    await db.query("ROLLBACK");
+    throw error;
+  }
+}
+
+export async function migrateInTransaction(db) {
+  await db.query("SELECT pg_advisory_xact_lock(245782)");
+  await db.query(
+    "CREATE TABLE IF NOT EXISTS schema_migrations(name text PRIMARY KEY, sha256 text NOT NULL, applied_at timestamptz NOT NULL DEFAULT now())",
+  );
+  const applied = new Map(
+    (await db.query("SELECT name,sha256 FROM schema_migrations")).rows.map(
+      (r) => [r.name, r.sha256],
+    ),
+  );
+  const names = readdirSync(files)
+    .filter((n) => /^\d{3}_.+\.sql$/.test(n))
+    .sort();
+  if (names.length < 9 || [...applied.keys()].some((n) => !names.includes(n)))
+    throw Error("Missing migration");
+  for (const name of names) {
+    const sql = readFileSync(new URL(name, files), "utf8");
+    const hash = createHash("sha256").update(sql).digest("hex");
+    if (applied.has(name)) {
+      if (applied.get(name) !== hash)
+        throw Error("Migration đã thay đổi " + name);
+      continue;
     }
-    await db.query(`GRANT USAGE ON SCHEMA public TO gp_web;
+    await db.query(sql);
+    await db.query("INSERT INTO schema_migrations(name,sha256) VALUES($1,$2)", [
+      name,
+      hash,
+    ]);
+    console.log("Prepared", name);
+  }
+  await db.query(`GRANT USAGE ON SCHEMA public TO gp_web;
     GRANT SELECT ON users,roles,role_permissions,offices,issuing_authorities,organizations,routes,permit_status_v TO gp_web;
     GRANT SELECT, INSERT ON permits TO gp_web;
     GRANT UPDATE(failed_attempts,locked_until,last_login_at) ON users TO gp_web;
@@ -103,14 +108,11 @@ export async function migrate(db) {
     GRANT USAGE ON SEQUENCE inspection_code_seq,notification_log_id_seq TO gp_web;
     GRANT USAGE ON SEQUENCE permit_code_seq,audit_logs_id_seq TO gp_web;`);
 
-    console.log(
-      "SQL ready:",
-      names.length,
-      "migrations;",
-      applied.size,
-      "already applied",
-    );
-  } finally {
-    await db.query("SELECT pg_advisory_unlock(245782)");
-  }
+  console.log(
+    "SQL ready:",
+    names.length,
+    "migrations;",
+    applied.size,
+    "already applied",
+  );
 }

@@ -17,10 +17,17 @@
     "db:local:migrate": "node scripts/migrate-local.mjs",
     "db:local:seed": "node scripts/seed.mjs",
     "db:local:setup": "pwsh -NoProfile -File ./tools/local.ps1 setup",
-    "test:config": "node --test tests/config.test.mjs tests/routes.test.mjs"
+    "test:config": "node --test tests/config.test.mjs tests/routes.test.mjs",
+    "db:admin": "node scripts/bootstrap-admin.mjs",
+    "storage:setup": "node scripts/setup-storage.mjs",
+    "test:real": "node tests/roles.mjs --real",
+    "pretest": "node scripts/check-test-db.mjs",
+    "test:storage": "node tests/storage.mjs",
+    "test:restore": "node tests/restore.mjs"
   },
   "dependencies": {
     "@next/env": "16.5.3",
+    "@supabase/supabase-js": "2.121.0",
     "bcryptjs": "3.0.3",
     "exceljs": "^4.4.0",
     "jose": "6.3.1",

@@ -1,3 +1,4 @@
+import { sampleData } from "@/lib/data-mode";
 import * as modCommon from "./bridge.js";
 import * as modUtil from "./util.js";
 // Chuyển từ nghiệp vụ Windows 0.2.0 cho Next.js.
@@ -32,7 +33,7 @@ async function insertPermit(c, d, u, audit, source = "manual") {
   const r = await c.query(
     `INSERT INTO permits (is_sample,code, permit_no, issue_date, authority_id, issuer_type, organization_id, work_name, content, route_id, km_start_m, km_end_m,
        jurisdiction_id, office_id, start_date, end_date, conditions, confirmed_at, confirmed_by, created_by, updated_by)
-     VALUES (true,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16, ${confirmed ? "now()" : "NULL"}, $17, $18, $18) RETURNING id, code`,
+     VALUES (${sampleData},$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16, ${confirmed ? "now()" : "NULL"}, $17, $18, $18) RETURNING id, code`,
     [
       code,
       d.permitNo,
@@ -499,7 +500,7 @@ export class PermitsController {
           if (!orgId) {
             orgId = (
               await c.query(
-                `INSERT INTO organizations (is_sample,name) VALUES (true,$1) RETURNING id`,
+                `INSERT INTO organizations (is_sample,name) VALUES (${sampleData},$1) RETURNING id`,
                 [r.orgName],
               )
             ).rows[0].id;
@@ -551,7 +552,7 @@ export class PermitsController {
     );
     if (!p) throw new modCommon.NotFoundException("Không tìm thấy giấy phép");
     modUtil.assertOffice(u, p.office_id);
-    const f = await this.files.save(req.body, name);
+    const f = await this.files.save(req.body, name, "permits");
     const r = await this.db.one(
       `INSERT INTO permit_files (permit_id, kind, file_name, storage_key, mime, size_bytes, sha256, uploaded_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
       [id, kind, f.fileName, f.storageKey, f.mime, f.sizeBytes, f.sha256, u.id],
@@ -579,6 +580,8 @@ export class PermitsController {
       "X-Content-Type-Options": "nosniff",
       "Content-Security-Policy": "default-src 'none'; sandbox",
     });
-    return new modCommon.StreamableFile(this.files.open(f.storage_key));
+    return new modCommon.StreamableFile(
+      await this.files.open(f.storage_key, "permits"),
+    );
   }
 }

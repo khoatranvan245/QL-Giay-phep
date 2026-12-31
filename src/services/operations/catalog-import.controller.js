@@ -1,3 +1,4 @@
+import { sampleData } from "@/lib/data-mode";
 import * as modCommon from "./bridge.js";
 import * as modUtil from "./util.js";
 // Chuyển từ nghiệp vụ Windows 0.2.0 cho Next.js.
@@ -178,22 +179,22 @@ export class CatalogImportController {
         const cnt = {};
         for (const x of r.routes.rows)
           await c.query(
-            `INSERT INTO routes (is_sample,code, name, road_class) VALUES (true,$1,$2,$3)`,
+            `INSERT INTO routes (is_sample,code, name, road_class) VALUES (${sampleData},$1,$2,$3)`,
             [x.a, x.b, x.cls],
           );
         for (const x of r.authorities.rows)
           await c.query(
-            `INSERT INTO issuing_authorities (is_sample,code, name) VALUES (true,$1,$2)`,
+            `INSERT INTO issuing_authorities (is_sample,code, name) VALUES (${sampleData},$1,$2)`,
             [x.a, x.b],
           );
         for (const x of r.jurisdictions.rows)
           await c.query(
-            `INSERT INTO jurisdictions (is_sample,code, name, office_id) VALUES (true,$1,$2,$3)`,
+            `INSERT INTO jurisdictions (is_sample,code, name, office_id) VALUES (${sampleData},$1,$2,$3)`,
             [x.a, x.b, x.off],
           );
         for (const x of r.organizations.rows)
           await c.query(
-            `INSERT INTO organizations (is_sample,name, tax_code, address) VALUES (true,$1,$2,$3)`,
+            `INSERT INTO organizations (is_sample,name, tax_code, address) VALUES (${sampleData},$1,$2,$3)`,
             [x.a, x.b || null, x.c || null],
           );
         for (const [k, v] of Object.entries(r)) cnt[k] = v.rows.length;

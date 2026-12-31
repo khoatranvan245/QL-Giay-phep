@@ -1,3 +1,4 @@
+import { sampleData } from "@/lib/data-mode";
 import bcrypt from "bcryptjs";
 import type { PoolClient } from "pg";
 import { db, transaction } from "@/lib/db";
@@ -19,12 +20,12 @@ import {
   uuid,
   type Body,
 } from "./directory";
-const fields = `SELECT u.id,u.username,u.full_name AS "fullName",u.email,u.phone,u.role_code AS "roleCode",r.name AS "roleName",
+const fields = `SELECT u.is_sample AS "isSample",u.id,u.username,u.full_name AS "fullName",u.email,u.phone,u.role_code AS "roleCode",r.name AS "roleName",
  u.is_active AS "isActive",coalesce(u.locked_until>now(),false) AS "isLocked",u.must_change_password AS "mustChangePassword",
  u.last_login_at AS "lastLoginAt",u.created_at AS "createdAt",
  coalesce((SELECT json_agg(json_build_object('id',o.id,'name',o.name) ORDER BY o.code)
- FROM user_offices x JOIN offices o ON x.office_id=o.id WHERE x.user_id=u.id AND o.is_sample),'[]') AS offices
- FROM users u JOIN roles r ON u.role_code=r.code WHERE u.is_sample`;
+ FROM user_offices x JOIN offices o ON x.office_id=o.id WHERE x.user_id=u.id AND o.is_sample = ${sampleData}),'[]') AS offices
+ FROM users u JOIN roles r ON u.role_code=r.code WHERE u.is_sample = ${sampleData}`;
 export async function account(id: string, c?: PoolClient) {
   const result = await (c ?? db()).query<Account>(
     fields + " AND u.id=$1" + (c ? " FOR UPDATE OF u" : ""),
@@ -41,7 +42,8 @@ export async function accounts(q: URLSearchParams): Promise<Page<Account>> {
   const {
     rows: [n],
   } = await db().query(
-    "SELECT count(*)::int AS total FROM users u WHERE u.is_sample" + filter,
+    `SELECT count(*)::int AS total FROM users u WHERE u.is_sample = ${sampleData}` +
+      filter,
     args,
   );
   const items = (
@@ -67,7 +69,7 @@ async function officeIds(c: PoolClient, role: RoleCode, v: unknown) {
   if (!ids.length || new Set(ids).size !== ids.length)
     throw new ApiError(400, "Chọn ít nhất một Văn phòng, không chọn trùng.");
   const result = await c.query(
-    "SELECT id FROM offices WHERE id=ANY($1::uuid[]) AND is_active AND is_sample",
+    `SELECT id FROM offices WHERE id=ANY($1::uuid[]) AND is_active AND is_sample = ${sampleData}`,
     [ids],
   );
   if (result.rowCount !== ids.length)
@@ -134,7 +136,7 @@ export async function saveAccount(actor: Session, b: Body, id?: string) {
         (!enabled || role !== "QUAN_TRI")
       ) {
         const other = await c.query(
-          "SELECT 1 FROM users WHERE is_sample AND is_active AND role_code='QUAN_TRI' AND id<>$1",
+          `SELECT 1 FROM users WHERE is_sample = ${sampleData} AND is_active AND role_code='QUAN_TRI' AND id<>$1`,
           [id],
         );
         if (!other.rowCount)
@@ -160,7 +162,7 @@ export async function saveAccount(actor: Session, b: Body, id?: string) {
       } else {
         const result = await c.query(
           `INSERT INTO users(username,full_name,email,phone,role_code,password_hash,is_sample,must_change_password)
-      VALUES($1,$2,$3,$4,$5,$6,true,true) RETURNING id`,
+      VALUES($1,$2,$3,$4,$5,$6,${sampleData},true) RETURNING id`,
           [username, name, email, phone, role, hash],
         );
         target = result.rows[0].id;

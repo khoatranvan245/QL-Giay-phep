@@ -1,3 +1,4 @@
+import { sampleData } from "@/lib/data-mode";
 import * as modCommon from "./bridge.js";
 import * as modAlertsService from "./alerts.service.js";
 import * as modUtil from "./util.js";
@@ -193,7 +194,7 @@ export class InspectionsController {
         ).rows[0].code;
         const r = await c.query(
           `INSERT INTO inspections (is_sample,code, permit_id, office_id, inspect_date, location, route_id, km_from_m, km_to_m, inspectors, content, result, actual_status, compliance, status, created_by, updated_by)
-           VALUES (true,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$15) RETURNING id`,
+           VALUES (${sampleData},$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$15) RETURNING id`,
           [
             code,
             permit.id,
@@ -523,7 +524,7 @@ export class InspectionsController {
       throw new modCommon.BadRequestException(
         "Tồn tại không thuộc đợt kiểm tra này",
       );
-    const f = await this.files.save(req.body, name);
+    const f = await this.files.save(req.body, name, "inspections");
     if (kind === "ANH" && f.mime === "application/pdf")
       throw new modCommon.BadRequestException(
         "Ảnh hiện trường phải là JPG, PNG hoặc WEBP",
@@ -565,6 +566,8 @@ export class InspectionsController {
       "X-Content-Type-Options": "nosniff",
       "Content-Security-Policy": "default-src 'none'; sandbox",
     });
-    return new modCommon.StreamableFile(this.files.open(f.storage_key));
+    return new modCommon.StreamableFile(
+      await this.files.open(f.storage_key, "inspections"),
+    );
   }
 }

@@ -8,7 +8,9 @@ Mở `D:\qldb\giayphep-web` trong VS Code, mở terminal mới và chạy
 npm run dev
 ```
 
-Truy cập [trang đăng nhập](http://127.0.0.1:3100/login). Next.js dùng Node.js 24 và đọc `DATABASE_URL` từ môi trường. Trên máy hiện tại, lệnh tự bật cụm PostgreSQL mẫu đã có tại cổng 55432 khi cần. Migration và nạp mẫu là các lệnh riêng. Nhấn **Ctrl+C** để dừng web. PostgreSQL tiếp tục chạy để dùng lại lần sau.
+Supabase đã có tài khoản admin và các bucket riêng tư. Xem [hướng dẫn đăng nhập lần đầu và cấu hình Vercel](docs/22-van-hanh-vercel.md). Tài khoản mẫu trên máy chỉ dùng được với database local. Xem [cấu hình và trạng thái database](docs/21-cau-hinh-postgresql.md).
+
+Truy cập [trang đăng nhập](http://127.0.0.1:3100/login). Next.js dùng Node.js 24 và đọc `DATABASE_URL` từ môi trường. Khi chọn database mẫu, lệnh tự bật cụm PostgreSQL mẫu đã có tại cổng 55432 khi cần. Migration và nạp mẫu là các lệnh riêng. Nhấn **Ctrl+C** để dừng web. PostgreSQL tiếp tục chạy để dùng lại lần sau.
 
 ## Hướng dẫn
 
@@ -34,4 +36,4 @@ Chạy `npm run test:config` để kiểm tra cấu hình và đối chiếu API
 - `tests` chứa kiểm thử. `docs` chứa tài liệu và danh sách API.
 - Bản tham chiếu, mã phục dựng trung gian, ảnh đối chiếu và công cụ chuyển đổi một lần nằm tại `D:\qldb\giayphep-archive-phase5` trên máy này. Ứng dụng không cần thư mục đó để chạy.
 
-Chỉ dùng dữ liệu mẫu. Giữ riêng `.env.local`, `data/` và `storage/`. Chưa triển khai Vercel, gửi email thật hoặc thiết lập sao lưu tự động. Xem [lộ trình triển khai](docs/15-lo-trinh-vercel.md).
+Chưa nhập dữ liệu nghiệp vụ thật. Giữ riêng `.env.local`, `data/` và `storage/`. Chưa triển khai Vercel, gửi email thật hoặc thiết lập sao lưu tự động. Xem [lộ trình triển khai](docs/15-lo-trinh-vercel.md).

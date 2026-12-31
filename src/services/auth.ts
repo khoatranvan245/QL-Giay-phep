@@ -1,3 +1,4 @@
+import { sampleData } from "@/lib/data-mode";
 import bcrypt from "bcryptjs";
 import { randomBytes } from "node:crypto";
 import { transaction } from "@/lib/db";
@@ -46,7 +47,7 @@ export async function authenticate(username: unknown, password: unknown) {
       rows: [u],
     } = await c.query(
       `SELECT id,username,password_hash,failed_attempts,token_version,is_active,must_change_password,
-      locked_until>now() AS locked FROM users WHERE lower(username)=lower($1) AND is_sample FOR UPDATE`,
+      locked_until>now() AS locked FROM users WHERE lower(username)=lower($1) AND is_sample = ${sampleData} FOR UPDATE`,
       [username.trim()],
     );
     if (u?.locked) {
@@ -109,7 +110,7 @@ export async function changePassword(
       rows: [u],
     } = await c.query(
       `SELECT u.password_hash FROM users u JOIN user_sessions s ON s.user_id=u.id
-    WHERE u.id=$1 AND s.id=$2 AND s.revoked_at IS NULL AND u.is_active AND u.is_sample FOR UPDATE OF u,s`,
+    WHERE u.id=$1 AND s.id=$2 AND s.revoked_at IS NULL AND u.is_active AND u.is_sample = ${sampleData} FOR UPDATE OF u,s`,
       [user.id, user.sid],
     );
     if (!u || !(await bcrypt.compare(currentPassword, u.password_hash)))
